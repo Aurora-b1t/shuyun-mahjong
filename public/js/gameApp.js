@@ -82,6 +82,10 @@ const state = {
   propHoldDelayTimer: null,
   propHoldRepeatTimer: null,
   propLastTargetKey: '',
+  openSkillInstanceId: null,
+  skillTargetSeat: null,
+  skillGiveTile: null,
+  lastPrivateSkillNoteSeq: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -221,6 +225,7 @@ function connectWebSocket() {
         state.lastEventTs = evs.reduce((max, ev) => Math.max(max, ev?.ts || 0), 0);
         state.lastPhase = msg.room.game.phase;
         state.lastTurnSeat = msg.room.game.currentTurnSeat;
+        state.lastPrivateSkillNoteSeq = msg.room.game.skillState?.myPrivateNote?.seq || 0;
       }
       state.room = msg.room;
       renderCurrentRoom();
@@ -555,6 +560,10 @@ function handleSoundAndCalloutEvents(prevRoom, nextRoom) {
     state.lastAnimatedDiscardKey = '';
     state.lastSwapBannerRound = 0;
     state.pendingDrawAnim = false;
+    state.openSkillInstanceId = null;
+    state.skillTargetSeat = null;
+    state.skillGiveTile = null;
+    state.lastPrivateSkillNoteSeq = 0;
     SoundFX.playShuffle();
   }
 
@@ -571,6 +580,42 @@ function handleSoundAndCalloutEvents(prevRoom, nextRoom) {
       SoundFX.speak(`本局怪规则，${ev.name}`, { priority: true });
       state.lastActionSummary = `${ev.icon} 怪规则：${ev.name}`;
       showCallout(`${ev.icon} 本局怪规则：${ev.name}`, 'guai', 2600);
+    } else if (ev.type === 'SKILL_CAST') {
+      const targetName =
+        typeof ev.targetSeat === 'number' && ev.targetSeat >= 0 && ev.targetSeat <= 3
+          ? nextRoom.seats[ev.targetSeat]?.nickname || ''
+          : '';
+      SoundFX.playSkillCast();
+      SoundFX.speak(ev.reflected ? `${ev.name}被弹回` : `${seatName}发动${ev.name}`, { priority: true });
+      state.lastActionSummary = `${ev.icon} ${ev.name}${targetName ? ` → ${targetName}` : ''}`;
+      const calloutText = ev.reflected
+        ? `${ev.icon} ${ev.name} 反弹！`
+        : `${ev.icon} ${seatName} · ${ev.name}${targetName ? ` → ${targetName}` : ''}`;
+      showCallout(calloutText, ev.reflected ? 'reflect' : 'skill', 2300);
+      if (typeof ev.targetSeat === 'number' && ev.targetSeat >= 0 && ev.targetSeat <= 3) {
+        triggerSeatHitShake(ev.targetSeat, ev.reflected ? 'seat-hit-boom' : 'seat-hit-shake');
+      }
+      if (ev.targetSeat === nextRoom.mySeat) {
+        hapticNotification('WARNING');
+      }
+    } else if (ev.type === 'SKILL_REFLECT') {
+      SoundFX.playSkillReflect();
+      SoundFX.speak('反弹符触发', { priority: true });
+      showCallout(`🪞 ${seatName} 反弹符触发！`, 'reflect', 2200);
+      if (typeof ev.targetSeat === 'number' && ev.targetSeat >= 0 && ev.targetSeat <= 3) {
+        triggerSeatHitShake(ev.targetSeat, 'seat-hit-boom');
+      }
+      if (ev.seat === nextRoom.mySeat || ev.targetSeat === nextRoom.mySeat) {
+        hapticImpact('HEAVY');
+      }
+    } else if (ev.type === 'SKILL_TRIGGER') {
+      SoundFX.playSkillCast();
+      state.lastActionSummary = `${ev.icon} ${ev.name}发作`;
+      showCallout(`${ev.icon} ${seatName} · ${ev.name}发作！`, 'skill', 2100);
+      triggerSeatHitShake(ev.seat, 'seat-hit-shake');
+      if (ev.seat === nextRoom.mySeat) {
+        hapticNotification('WARNING');
+      }
     } else if (ev.type === 'DISCARD') {
       SoundFX.playDiscard();
       state.lastActionSummary = `${seatName} · ${tileLabel(ev.tile)}`;
@@ -595,7 +640,8 @@ function handleSoundAndCalloutEvents(prevRoom, nextRoom) {
         PIZI_GANG: '皮子杠',
         LAIZI_GANG: '赖子杠',
       };
-      const isSichuan = !g.variantId || g.variantId === 'sichuan' || g.variantId === 'guai';
+      const isSichuan =
+        !g.variantId || g.variantId === 'sichuan' || g.variantId === 'guai' || g.variantId === 'skill';
       const speakWord = specialSpeak[ev.gangType] || (ev.gangType === 'AN_GANG' ? '暗杠' : '杠');
       const label = specialSpeak[ev.gangType]
         ? `${specialSpeak[ev.gangType]}！`
@@ -625,6 +671,12 @@ function handleSoundAndCalloutEvents(prevRoom, nextRoom) {
     }
   }
   state.lastEventTs = maxTs;
+
+  const privNote = g.skillState?.myPrivateNote;
+  if (privNote && privNote.seq > state.lastPrivateSkillNoteSeq) {
+    state.lastPrivateSkillNoteSeq = privNote.seq;
+    showToast(privNote.text);
+  }
 
   // Score delta popups on live balance changes
   if (prevRoom?.game && nextRoom?.game && prevRoom.currentRound === nextRoom.currentRound) {
@@ -727,7 +779,23 @@ function renderSeatPlateHtml(seatObj, gamePlayer, isDealer, isCurrentTurn, round
         : '';
 
   const deltaStr = roundDelta === 0 ? '' : ` (${roundDelta > 0 ? '+' : ''}${roundDelta})`;
-  const tagsHtml = `${voidBadge}${kaiKouBadge}${winBadge}${botTag}`;
+  const skillCountBadge =
+    typeof gamePlayer?.skillCount === 'number'
+      ? `<span class="skill-count-tag" title="剩余技能牌">🃏×${gamePlayer.skillCount}</span>`
+      : '';
+  const statusBadges = [];
+  if (gamePlayer?.debuffs) {
+    const d = gamePlayer.debuffs;
+    if (d.blindDiscard) statusBadges.push('<span class="debuff-tag">🤪手滑</span>');
+    if (d.frozenTurns > 0) statusBadges.push('<span class="debuff-tag">🧊冰封</span>');
+    if (d.sealTurns > 0) statusBadges.push(`<span class="debuff-tag">🔒封口×${d.sealTurns}</span>`);
+    if (d.exposedTurns > 0) statusBadges.push(`<span class="debuff-tag">👁️明牌×${d.exposedTurns}</span>`);
+    if (d.bounty) statusBadges.push('<span class="debuff-tag debuff-bounty">🎯通缉×2</span>');
+  }
+  if (gamePlayer?.buffs?.fanBoost > 0) {
+    statusBadges.push(`<span class="buff-tag">🔥狂暴+${gamePlayer.buffs.fanBoost}番</span>`);
+  }
+  const tagsHtml = `${voidBadge}${kaiKouBadge}${winBadge}${skillCountBadge}${statusBadges.join('')}${botTag}`;
   const huTileCode = gamePlayer?.hasWon && gamePlayer?.winInfo?.winTile ? gamePlayer.winInfo.winTile : null;
   const huTypeLabel = gamePlayer?.winInfo
     ? gamePlayer.winInfo.isQiangGang
@@ -830,16 +898,19 @@ function renderMahjongTable(r) {
     const s = relSeat(2);
     const gp = g.players[s];
     const plate = renderSeatPlateHtml(r.seats[s], gp, g.dealerSeat === s, activeSeat === s, g.roundDeltas[s], { fanMode });
-    const tiles = gp.hasWon || g.phase === 'FINISHED'
-      ? (gp.hand || []).map((t) => `<div class="mj-tile mini-tile ${g.laiziTile && t === g.laiziTile ? 'laizi-tile' : ''}">${renderTileSvg(t)}</div>`).join('')
+    const isExposed = Boolean(gp.debuffs?.exposedTurns > 0 && !gp.hasWon && g.phase !== 'FINISHED');
+    const tiles = Array.isArray(gp.hand)
+      ? gp.hand.map((t) => `<div class="mj-tile mini-tile ${g.laiziTile && t === g.laiziTile ? 'laizi-tile' : ''}">${renderTileSvg(t)}</div>`).join('')
       : Array.from({ length: gp.handCount }, (_, idx) => {
           const gapCls = gp.hasDrawnTile && idx === gp.handCount - 1 ? 'opp-drawn-gap' : '';
           return `<div class="mj-tile opp-back tile-back ${gapCls}">${renderTileBackSvg()}</div>`;
         }).join('');
+    const stripCls = isExposed ? 'opp-tiles-strip exposed-hand-strip' : 'opp-tiles-strip';
+    const exposedLbl = isExposed ? '<span class="exposed-label">👁️明牌</span>' : '';
     $('seat-zone-top').innerHTML = `
       ${plate}
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center;">
-        <div class="opp-tiles-strip">${tiles}</div>
+        <div class="${stripCls}">${exposedLbl}${tiles}</div>
         ${renderMeldsHtml(gp.melds, gp.bonusGangs, g)}
       </div>
     `;
@@ -853,9 +924,10 @@ function renderMahjongTable(r) {
     const s = relSeat(offset);
     const gp = g.players[s];
     const plate = renderSeatPlateHtml(r.seats[s], gp, g.dealerSeat === s, activeSeat === s, g.roundDeltas[s], { fanMode });
+    const isExposed = Boolean(gp.debuffs?.exposedTurns > 0 && !gp.hasWon && g.phase !== 'FINISHED');
     const tilesBlock =
-      gp.hasWon || g.phase === 'FINISHED'
-        ? `<div class="opp-tiles-strip" style="max-width:146px;">${(gp.hand || [])
+      Array.isArray(gp.hand)
+        ? `<div class="opp-tiles-strip ${isExposed ? 'exposed-hand-strip' : ''}" style="max-width:min(146px, 100%);">${isExposed ? '<span class="exposed-label">👁️明牌</span>' : ''}${gp.hand
             .map((t) => `<div class="mj-tile mini-tile ${g.laiziTile && t === g.laiziTile ? 'laizi-tile' : ''}">${renderTileSvg(t)}</div>`)
             .join('')}</div>`
         : `<div class="opp-vertical-backs">${Array.from({ length: gp.handCount }, (_, idx) => {
@@ -893,6 +965,23 @@ function renderMahjongTable(r) {
           <span class="guai-rule-name">${escapeHtml(gr.icon)} 怪规则·${escapeHtml(gr.name)}</span>
           <span class="guai-rule-desc">${escapeHtml(gr.desc)}</span>
         </span>${luckyHtml}`;
+      variantBar.classList.remove('hidden');
+    } else if (g.skillState) {
+      const sk = g.skillState;
+      const dirBadge =
+        sk.turnDirection === -1
+          ? '<span class="skill-dir-reversed">↻ 顺时针（已逆转）</span>'
+          : '<span class="skill-dir-normal">↺ 逆时针</span>';
+      const lastLog = (sk.recentLogs || [])[sk.recentLogs.length - 1];
+      const lastHtml = lastLog
+        ? `<span class="guai-rule-desc">${escapeHtml(lastLog.icon)} ${escapeHtml(lastLog.name)}：${escapeHtml(lastLog.summary)}</span>`
+        : '<span class="guai-rule-desc">点击下方技能牌查看或发动（每回合限 1 张）</span>';
+      variantBar.innerHTML = `
+        <span class="variant-info-item guai-rule-item">
+          <span class="skill-bar-title">⚡ 技能麻将</span>
+          ${dirBadge}
+          ${lastHtml}
+        </span>`;
       variantBar.classList.remove('hidden');
     } else {
       variantBar.classList.add('hidden');
@@ -1141,7 +1230,7 @@ function renderSelfZone(r, g) {
   // Action bar (胡 / 杠 / 碰 / 过)
   const actionBar = $('action-bar');
   const hideShortcuts = isCompactTouch();
-  const nonDiscardActions = (g.validActions || []).filter((a) => a.type !== 'DISCARD');
+  const nonDiscardActions = (g.validActions || []).filter((a) => a.type !== 'DISCARD' && a.type !== 'CAST_SKILL');
   const hasActionPrompt = nonDiscardActions.length > 0 && g.phase === 'PLAYING';
   if (hasActionPrompt && !state.hadActionPrompt) {
     hapticNotification('WARNING');
@@ -1197,6 +1286,10 @@ function renderSelfZone(r, g) {
     actionBar.classList.add('hidden');
     actionBar.innerHTML = '';
   }
+
+  // Self Skill Hand Bar & Cast Popover
+  renderSkillHandBar(r, g);
+  renderSkillCastPopover(r, g);
 
   // Self Melds + Self Hand Tiles
   $('self-melds-area').innerHTML = renderMeldsHtml(selfPlayer.melds, selfPlayer.bonusGangs, g);
@@ -1610,7 +1703,7 @@ function renderSettlementModal(r, settlement) {
       const winDesc = p.hasWon && p.winInfo
         ? `<span class="badge badge-gold">${winPrefix}${winMethod} · ${p.winInfo.fan}番</span>
            ${winExtras}
-           <span style="font-size:12px; color:#b8f0d8;">${(p.winInfo.patterns || []).map((x) => (x.guai ? `<span class="guai-pattern">🎲${escapeHtml(x.name)}</span>` : escapeHtml(x.name))).join(' + ')}</span>`
+           <span style="font-size:12px; color:#b8f0d8;">${(p.winInfo.patterns || []).map((x) => (x.guai ? `<span class="guai-pattern">🎲${escapeHtml(x.name)}</span>` : x.skill ? `<span class="skill-pattern">⚡${escapeHtml(x.name)}</span>` : escapeHtml(x.name))).join(' + ')}</span>`
         : '<span class="badge">未胡</span>';
 
       const kaiKouTag =
@@ -1748,6 +1841,11 @@ function clearTableOverlays() {
   const feed = $('table-live-chat-feed');
   if (feed) feed.innerHTML = '';
   state.unreadChatCount = 0;
+  state.openSkillInstanceId = null;
+  state.skillTargetSeat = null;
+  state.skillGiveTile = null;
+  state.lastPrivateSkillNoteSeq = 0;
+  $('skill-cast-popover')?.classList.add('hidden');
   updateChatUnreadBadge();
 }
 
@@ -1843,6 +1941,7 @@ function openPropPicker(targetSeat = null, anchorEl = null) {
     state.chatOpen = false;
     $('table-chat-drawer')?.classList.add('hidden');
   }
+  closeSkillCastPopover();
 
   if (targetSeat !== null && targetSeat !== undefined) {
     state.propTargetSeat = targetSeat === 'all' ? 'all' : Number(targetSeat);
@@ -2030,6 +2129,242 @@ function spawnScorePop(pos, delta) {
   setTimeout(() => el.remove(), 1650);
 }
 
+// ---- Skill Mahjong Helpers ----
+function triggerSeatHitShake(seatIdx, cls = 'seat-hit-shake') {
+  if (!state.room) return;
+  const plate = document.querySelector(`.seat-plate[data-seat="${seatIdx}"]`);
+  if (!plate) return;
+  plate.classList.remove('seat-hit-shake', 'seat-hit-boom');
+  // 强制重排以重新播放动画
+  void plate.offsetWidth;
+  plate.classList.add(cls);
+  setTimeout(() => plate.classList.remove(cls), 520);
+}
+
+function closeSkillCastPopover() {
+  state.openSkillInstanceId = null;
+  state.skillTargetSeat = null;
+  state.skillGiveTile = null;
+  const pop = $('skill-cast-popover');
+  if (pop) {
+    pop.classList.add('hidden');
+    pop.innerHTML = '';
+  }
+}
+
+function getSkillDefFromView(g, skillId) {
+  return (g?.skillState?.catalog || []).find((s) => s.id === skillId) || null;
+}
+
+function renderSkillHandBar(r, g) {
+  const bar = $('skill-hand-bar');
+  if (!bar) return;
+  const sk = g?.skillState;
+  if (!sk || !Array.isArray(sk.mySkills)) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    closeSkillCastPopover();
+    return;
+  }
+
+  if (state.openSkillInstanceId && !sk.mySkills.some((s) => s.instanceId === state.openSkillInstanceId)) {
+    closeSkillCastPopover();
+  }
+
+  if (sk.mySkills.length === 0) {
+    bar.innerHTML = '<span class="skill-bar-empty">本局技能牌已全部用完</span>';
+    bar.classList.remove('hidden');
+    return;
+  }
+
+  const label = sk.canCastNow
+    ? '<span class="skill-bar-hint ready">⚡ 技能（可发动 1 张）</span>'
+    : sk.skillUsedThisTurn && g.phase === 'PLAYING' && g.currentTurnSeat === r.mySeat
+      ? '<span class="skill-bar-hint">本回合已用技能</span>'
+      : '<span class="skill-bar-hint">我的技能牌</span>';
+
+  const cardsHtml = sk.mySkills
+    .map((entry) => {
+      const def = getSkillDefFromView(g, entry.skillId);
+      if (!def) return '';
+      const isSelected = state.openSkillInstanceId === entry.instanceId;
+      const cls = [
+        'skill-card-btn',
+        `tone-${def.tone || 'nasty'}`,
+        entry.canCast ? 'castable' : 'dimmed',
+        def.passive ? 'passive' : '',
+        isSelected ? 'selected' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const tag = def.passive ? '被动' : entry.canCast ? '可用' : '';
+      return `<button type="button" class="${cls}" data-skill-inst="${escapeHtml(entry.instanceId)}" title="${escapeHtml(def.desc)}">
+        <span class="skill-card-icon">${escapeHtml(def.icon)}</span>
+        <span class="skill-card-name">${escapeHtml(def.name)}</span>
+        ${tag ? `<span class="skill-card-badge">${tag}</span>` : ''}
+      </button>`;
+    })
+    .join('');
+
+  bar.innerHTML = `${label}<div class="skill-cards-row">${cardsHtml}</div>`;
+  bar.classList.remove('hidden');
+
+  bar.querySelectorAll('[data-skill-inst]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      SoundFX.playSelect();
+      const instId = btn.dataset.skillInst;
+      if (state.openSkillInstanceId === instId) {
+        closeSkillCastPopover();
+      } else {
+        closePropPicker();
+        if (state.chatOpen) {
+          state.chatOpen = false;
+          $('table-chat-drawer')?.classList.add('hidden');
+        }
+        state.openSkillInstanceId = instId;
+        state.skillTargetSeat = null;
+        state.skillGiveTile = null;
+        const entry = sk.mySkills.find((s) => s.instanceId === instId);
+        if (entry?.validTargets?.length > 0) {
+          state.skillTargetSeat = entry.validTargets[0];
+        }
+        renderSkillCastPopover(state.room, state.room?.game);
+        renderSkillHandBar(state.room, state.room?.game);
+      }
+    });
+  });
+}
+
+function renderSkillCastPopover(r, g) {
+  const pop = $('skill-cast-popover');
+  if (!pop) return;
+  const sk = g?.skillState;
+  if (!sk || !state.openSkillInstanceId) {
+    pop.classList.add('hidden');
+    pop.innerHTML = '';
+    return;
+  }
+
+  const entry = (sk.mySkills || []).find((s) => s.instanceId === state.openSkillInstanceId);
+  const def = entry ? getSkillDefFromView(g, entry.skillId) : null;
+  if (!entry || !def) {
+    closeSkillCastPopover();
+    return;
+  }
+
+  const needsOpp = def.targetType === 'opponent' || def.targetType === 'opponent_and_tile';
+  const needsTile = def.targetType === 'self_tile' || def.targetType === 'opponent_and_tile';
+  const validTargets = entry.validTargets || [];
+  if (needsOpp && validTargets.length > 0 && !validTargets.includes(Number(state.skillTargetSeat))) {
+    state.skillTargetSeat = validTargets[0];
+  }
+
+  const selfHand = g.players[r.mySeat]?.hand || [];
+  if (needsTile && state.skillGiveTile && !selfHand.includes(state.skillGiveTile)) {
+    state.skillGiveTile = null;
+  }
+
+  const targetSection = needsOpp
+    ? `<div class="skill-pop-section">
+         <span class="skill-pop-label">选择目标对手：</span>
+         <div class="skill-pop-targets">
+           ${
+             validTargets.length > 0
+               ? validTargets
+                   .map((tSeat) => {
+                     const active = Number(state.skillTargetSeat) === tSeat;
+                     const name = r.seats[tSeat]?.nickname || `座位${tSeat + 1}`;
+                     const rel = ['自己', '下家', '对家', '上家'][(((tSeat - r.mySeat) % 4) + 4) % 4];
+                     return `<button type="button" class="skill-target-btn ${active ? 'active' : ''}" data-sk-target="${tSeat}">${rel}·${escapeHtml(name)}</button>`;
+                   })
+                   .join('')
+               : '<span style="font-size:11px; color:var(--text-muted);">当前没有符合条件的目标</span>'
+           }
+         </div>
+       </div>`
+    : '';
+
+  // 按牌面去重或按手牌列出，方便挑选要塞出/换出的牌
+  const uniqueTiles = [];
+  const seen = new Set();
+  for (const t of selfHand) {
+    if (seen.has(t)) continue;
+    seen.add(t);
+    uniqueTiles.push(t);
+  }
+  const tileSection = needsTile
+    ? `<div class="skill-pop-section">
+         <span class="skill-pop-label">${def.id === 'god_draw' ? '选择塞回牌墙的废牌：' : '选择塞给对手的牌：'}</span>
+         <div class="skill-pop-tiles">
+           ${uniqueTiles
+             .map(
+               (t) => `<button type="button" class="skill-tile-pick ${state.skillGiveTile === t ? 'active' : ''}" data-sk-tile="${t}" title="${escapeHtml(tileLabel(t))}">
+                 <div class="mj-tile mini-tile">${renderTileSvg(t)}</div>
+               </button>`
+             )
+             .join('')}
+         </div>
+       </div>`
+    : '';
+
+  const readyToCast =
+    entry.canCast &&
+    (!needsOpp || validTargets.includes(Number(state.skillTargetSeat))) &&
+    (!needsTile || Boolean(state.skillGiveTile));
+
+  const castBtnHtml = def.passive
+    ? '<span class="badge badge-gold">被动技能：被单体技选中时自动弹反</span>'
+    : `<button type="button" id="btn-skill-confirm-cast" class="btn btn-sm btn-gold" ${readyToCast ? '' : 'disabled'}>
+         ${entry.canCast ? '立即发动！' : '当前不可发动'}
+       </button>`;
+
+  pop.innerHTML = `
+    <div class="skill-pop-head">
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <span style="font-size:18px;">${escapeHtml(def.icon)}</span>
+        <strong style="color:var(--gold-soft); font-size:14px;">${escapeHtml(def.name)}</strong>
+        ${def.reflectable ? '<span class="badge badge-red" style="font-size:10px;">可被反弹</span>' : ''}
+      </div>
+      <button type="button" id="btn-skill-pop-close" class="btn btn-sm" style="padding:2px 8px;">✕</button>
+    </div>
+    <div class="skill-pop-desc">${escapeHtml(def.desc)}</div>
+    ${targetSection}
+    ${tileSection}
+    <div class="skill-pop-foot">
+      <span class="skill-pop-status">${entry.canCast ? '发动后仍可正常出牌/胡牌' : def.passive ? '留手里自动生效' : '需轮到你摸牌后（每回合限 1 张）'}</span>
+      ${castBtnHtml}
+    </div>
+  `;
+  pop.classList.remove('hidden');
+
+  $('btn-skill-pop-close')?.addEventListener('click', () => closeSkillCastPopover());
+  pop.querySelectorAll('[data-sk-target]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      SoundFX.playSelect();
+      state.skillTargetSeat = Number(btn.dataset.skTarget);
+      renderSkillCastPopover(state.room, state.room?.game);
+    });
+  });
+  pop.querySelectorAll('[data-sk-tile]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      SoundFX.playSelect();
+      state.skillGiveTile = btn.dataset.skTile;
+      renderSkillCastPopover(state.room, state.room?.game);
+    });
+  });
+  $('btn-skill-confirm-cast')?.addEventListener('click', () => {
+    if (!readyToCast) return;
+    SoundFX.playClick();
+    hapticImpact('MEDIUM');
+    const action = { type: 'CAST_SKILL', instanceId: entry.instanceId };
+    if (needsOpp) action.targetSeat = Number(state.skillTargetSeat);
+    if (needsTile) action.giveTile = state.skillGiveTile;
+    closeSkillCastPopover();
+    state.ws.send({ type: 'GAME_ACTION', action });
+  });
+}
+
 function renderChatLogs() {
   const logs = state.room?.chatHistory || [];
   const html = logs
@@ -2069,6 +2404,16 @@ const RULES_HELP_HTML = {
     <p><strong>2. 每局一条怪规则：</strong>每局开局时随机抽取一条，牌桌中央会一直显示。房主也可以在建房时选择「仅加番类」或固定某一条。</p>
     <p><strong>3. 加番类：</strong>💃七对狂欢（七对类 +2 番）、🎉碰碰大吉（碰碰胡 / 将对 / 金钩钓 +2 番）、🍀幸运牌（每有一张幸运牌 +1 番）、✂️断幺九（无 1、9 +2 番）、👑自摸为王（自摸 +2 番）、🌊绝地反击（牌墙≤16 张时胡牌 +2 番）、🩸一血奖励（首位胡牌 +2 番）。怪规则加番同样受封顶限制。</p>
     <p><strong>4. 变异类：</strong>🚫禁碰令（本局不能碰）、⛈️狂风暴雨（杠钱翻倍）、🚀封顶抬高（封顶 +2 番）、🎲命运定缺（系统为每家随机定缺）。</p>
+  `,
+  skill: `
+    <p><strong>1. 基础规则：</strong>沿用<strong>四川麻将·血战到底</strong>（108 张、换三张、定缺、刮风下雨、查花猪 / 查大叫 / 退税）。</p>
+    <p><strong>2. 技能抽牌与节奏：</strong>每局开局为每人随机抽取 <strong>2~5 张</strong>（默认 3 张）技能牌，仅自己可见。轮到自己摸牌后的出牌回合内，每回合最多主动释放 <strong>1 张</strong>技能牌（放完后仍正常出牌或胡牌）。</p>
+    <p><strong>3. 单体恶心技（可被反弹符弹回）：</strong><br/>
+      🔀强行改缺（改成对手手里最多的非缺花色）、🦝顺手牵羊（塞废牌换走对手好牌）、🤪手滑魔咒（下回合强制随机盲打）、🧊冰封跳过（跳过对手 1 回合）、🔒封口禁令（禁碰禁杠 2 回合）、👁️掀桌明牌（全桌围观对手手牌 2 回合）、🎯破产通缉（本局胡牌赔付全 ×2）、🥷顺手摸技（偷走对手 1 张技能牌）。</p>
+    <p><strong>4. 全场搅局 / 增益 / 被动：</strong><br/>
+      🌪️乾坤搅局（全桌各交 2 张牌混匀重发）、💸强收保护费（未胡对手各交 2 倍底分）、🌀逆转乾坤（反转逆/顺时针顺序）；<br/>
+      🔮钦点神抽（废牌塞回牌墙，精准摸出最优神牌）、🔥狂暴加倍（本局胡牌 +2 番且个人封顶 +2，可叠加）；<br/>
+      🪞反弹符（被动留在手里，遇单体恶心技自动消耗并弹回给施法者！）。</p>
   `,
 };
 
@@ -2326,6 +2671,7 @@ function bindEvents() {
 
   $('btn-chat-fab').addEventListener('click', () => {
     closePropPicker();
+    closeSkillCastPopover();
     state.chatOpen = !state.chatOpen;
     $('table-chat-drawer').classList.toggle('hidden', !state.chatOpen);
     if (state.chatOpen) {
@@ -2391,6 +2737,13 @@ function bindEvents() {
   });
 
   document.addEventListener('pointerdown', (e) => {
+    if (
+      state.openSkillInstanceId &&
+      !e.target.closest('#skill-cast-popover') &&
+      !e.target.closest('#skill-hand-bar')
+    ) {
+      closeSkillCastPopover();
+    }
     if (!state.propPickerOpen) return;
     if (
       e.target.closest('#prop-picker-popover') ||
@@ -2463,6 +2816,9 @@ function bindEvents() {
       if (state.propPickerOpen) {
         closePropPicker();
       }
+      if (state.openSkillInstanceId) {
+        closeSkillCastPopover();
+      }
       return;
     }
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
@@ -2511,6 +2867,11 @@ function handleNativeBackButton() {
 
   if (state.propPickerOpen) {
     closePropPicker();
+    return;
+  }
+
+  if (state.openSkillInstanceId) {
+    closeSkillCastPopover();
     return;
   }
 

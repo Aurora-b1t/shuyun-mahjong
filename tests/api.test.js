@@ -1017,3 +1017,124 @@ test('Guai Mahjong end-to-end room creation, high maxFan, 1-round bot match, and
     await app.close();
   }
 });
+
+test('Skill Mahjong end-to-end room creation, player skill casting via WS, 1-round match, and DB persistence', async () => {
+  const app = await createAppServer({
+    port: 0,
+    host: '127.0.0.1',
+    dbPath: ':memory:',
+    botDelayMs: 20,
+    heartbeatIntervalMs: 0,
+  });
+
+  const base = `http://127.0.0.1:${app.port}`;
+  try {
+    const cfgRes = await fetch(`${base}/api/public/config`);
+    const cfg = await cfgRes.json();
+    const skillVar = cfg.variants.find((v) => v.id === 'skill');
+    assert.ok(skillVar, 'skill variant should be listed in /api/public/config');
+    assert.equal(skillVar.tileKinds.length, 27);
+    assert.ok(skillVar.ruleFields.some((f) => f.key === 'skillsPerPlayer'));
+    assert.ok(skillVar.ruleFields.some((f) => f.key === 'skillPool'));
+
+    const gRes = await fetch(`${base}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: '技能雀友' }),
+    });
+    const guest = await gRes.json();
+
+    const { ws } = await connectWs(app.port, guest.token);
+    const createdP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE');
+    ws.send(
+      JSON.stringify({
+        type: 'CREATE_ROOM',
+        name: '恶搞技能麻将房',
+        rules: {
+          variant: 'skill',
+          totalRounds: 1,
+          swapThree: false,
+          skillsPerPlayer: 4,
+          skillPool: 'all',
+          baseScore: 2,
+        },
+      })
+    );
+    const created = await createdP;
+    assert.equal(created.room.rules.variant, 'skill');
+    assert.equal(created.room.rules.skillsPerPlayer, 4);
+
+    const filledP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.every(Boolean));
+    ws.send(JSON.stringify({ type: 'FILL_BOTS', level: 'normal' }));
+    await filledP;
+
+    const startedP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.status === 'playing' && m.room.game?.skillState
+    );
+    ws.send(JSON.stringify({ type: 'START_MATCH' }));
+    const started = await startedP;
+    assert.equal(started.room.game.skillState.mySkills.length, 4);
+    assert.equal(started.room.game.players[1].skillCount, 4);
+    assert.equal(started.room.game.players[1].skills, undefined);
+
+    // 玩家手动定缺条子进入行牌阶段（庄家是座位 0，轮到自己）
+    const playingP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.game?.phase === 'PLAYING' && m.room.game?.subPhase === 'TURN_ACTION'
+    );
+    ws.send(JSON.stringify({ type: 'DING_QUE', suit: 'B' }));
+    const playing = await playingP;
+
+    // 若抽到了可主动释放的技能牌，通过 WS 亲自释放 1 张
+    const castableAction = playing.room.game.validActions.find((a) => a.type === 'CAST_SKILL');
+    if (castableAction && castableAction.skills.length > 0) {
+      const pick = castableAction.skills[0];
+      const payload = { type: 'CAST_SKILL', instanceId: pick.instanceId };
+      if (pick.targetType === 'opponent' || pick.targetType === 'opponent_and_tile') {
+        payload.targetSeat = pick.validTargets[0];
+      }
+      if (pick.targetType === 'self_tile' || pick.targetType === 'opponent_and_tile') {
+        payload.giveTile = playing.room.game.players[0].hand[0];
+      }
+      const afterCastP = waitForWsMessage(
+        ws,
+        (m) =>
+          m.type === 'ROOM_STATE' &&
+          (m.room.game?.skillState?.skillUsedThisTurn === true ||
+            m.room.game?.events?.some((ev) => ev.type === 'SKILL_CAST'))
+      );
+      ws.send(JSON.stringify({ type: 'GAME_ACTION', action: payload }));
+      const afterCast = await afterCastP;
+      assert.ok(afterCast.room.game.events.some((ev) => ev.type === 'SKILL_CAST'));
+    }
+
+    // 托管打完 1 局，验证零和与历史入库
+    const finishedP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.status === 'finished' && m.room.game?.phase === 'FINISHED',
+      15000
+    );
+    ws.send(JSON.stringify({ type: 'TOGGLE_TRUSTEE', trustee: true }));
+    const finished = await finishedP;
+
+    assert.equal(finished.room.game.variantId, 'skill');
+    assert.ok(finished.room.game.settlement.skillSummary);
+    assert.equal(
+      finished.room.game.settlement.deltas.reduce((a, b) => a + b, 0),
+      0
+    );
+
+    const histRes = await fetch(`${base}/api/history`, {
+      headers: { Authorization: `Bearer ${guest.token}` },
+    });
+    const hist = await histRes.json();
+    assert.equal(hist.matches.length, 1);
+    assert.equal(hist.matches[0].rules.variant, 'skill');
+    assert.ok(hist.matches[0].rounds[0].summary.skillSummary);
+
+    ws.close();
+  } finally {
+    await app.close();
+  }
+});

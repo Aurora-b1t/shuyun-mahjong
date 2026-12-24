@@ -13,6 +13,7 @@ import { tileKindsOfSet } from '../tiles.js';
 import sichuanVariant from './sichuan/index.js';
 import wuhanVariant from './wuhan/index.js';
 import guaiVariant from './guai/index.js';
+import skillVariant from './skill/index.js';
 
 /**
  * 房间层（roomManager）依赖的单局对象接口。
@@ -197,3 +198,4 @@ export function createRoundForRules(rules, { dealerSeat = 0, roundNumber = 1, de
 registerVariant(sichuanVariant);
 registerVariant(wuhanVariant);
 registerVariant(guaiVariant);
+registerVariant(skillVariant);

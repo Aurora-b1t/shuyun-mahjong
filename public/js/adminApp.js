@@ -264,6 +264,23 @@ function renderRoomDetailModal(room) {
         ? `<div style="font-size:11px; color:var(--adm-muted); margin-top:4px;">副露：${meldParts.join(', ')}</div>`
         : '';
 
+      const skillsHtml = Array.isArray(gp?.skills)
+        ? `<div style="font-size:11px; color:#e2b8ff; margin-top:4px;">技能(${gp.skills.length})：${gp.skills.map((sk) => escapeHtml(`${sk.icon}${sk.name}`)).join(' / ') || '无'}</div>`
+        : '';
+      const statusParts = [];
+      if (gp?.debuffs) {
+        const d = gp.debuffs;
+        if (d.blindDiscard) statusParts.push('🤪手滑');
+        if (d.frozenTurns > 0) statusParts.push('🧊冰封');
+        if (d.sealTurns > 0) statusParts.push(`🔒封口×${d.sealTurns}`);
+        if (d.exposedTurns > 0) statusParts.push(`👁️明牌×${d.exposedTurns}`);
+        if (d.bounty) statusParts.push('🎯通缉×2');
+      }
+      if (gp?.buffs?.fanBoost > 0) statusParts.push(`🔥狂暴+${gp.buffs.fanBoost}番`);
+      const statusHtml = statusParts.length
+        ? `<div style="font-size:11px; color:#ffc89c; margin-top:3px;">状态：${statusParts.join(' · ')}</div>`
+        : '';
+
       const discardHtml = gp?.discards?.length
         ? `<div style="font-size:11px; color:var(--adm-muted); margin-top:4px;">出牌：${gp.discards.join(' ')}</div>`
         : '';
@@ -287,6 +304,8 @@ function renderRoomDetailModal(room) {
           </div>
           ${handHtml}
           ${meldsHtml}
+          ${skillsHtml}
+          ${statusHtml}
           ${discardHtml}
         </div>
       `;
@@ -300,6 +319,7 @@ function renderRoomDetailModal(room) {
         ${g ? ` · 第${room.currentRound}/${room.totalRounds}局 · 阶段 ${g.phase}/${g.subPhase || '-'} · 余${g.remainingWall}张` : ''}
         ${g?.piziTile ? ` · 皮子:${tileLabel(g.piziTile)} / 赖子:${tileLabel(g.laiziTile)}` : ''}
         ${g?.guaiRule ? ` · 怪规则:${escapeHtml(`${g.guaiRule.icon}${g.guaiRule.name}`)}${g.guaiRule.luckyTile ? `（幸运牌 ${tileLabel(g.guaiRule.luckyTile)}）` : ''}` : ''}
+        ${g?.skillState ? ` · 技能麻将(${g.skillState.turnDirection === -1 ? '顺时针·已逆转' : '逆时针'})` : ''}
       </div>
       <div style="display:flex; gap:6px;">
         <input id="rd-notice-input" class="input" style="width:200px; padding:6px 10px;" placeholder="向该房间发公告..." />
@@ -625,10 +645,13 @@ async function openMatchDetail(matchId) {
         const guaiBadge = s.guaiRule
           ? ` <span class="badge badge-gold">${escapeHtml(`${s.guaiRule.icon}${s.guaiRule.name}`)}</span>`
           : '';
+        const skillBadge = s.skillSummary
+          ? ` <span class="badge badge-gold">⚡技能麻将（放${s.skillSummary.castCount}次/反${s.skillSummary.reflectCount}次）</span>`
+          : '';
         return `
           <div class="god-seat-box">
             <div style="display:flex; justify-content:space-between; font-size:13px; gap:8px; flex-wrap:wrap;">
-              <strong>第 ${r.round_number} 局（${endLabel}）${guaiBadge}</strong>
+              <strong>第 ${r.round_number} 局（${endLabel}）${guaiBadge}${skillBadge}</strong>
               <span>${new Date(r.created_at).toLocaleTimeString()}</span>
             </div>
             <div style="font-size:12px; margin-top:4px;">${line}</div>

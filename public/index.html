@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>蜀韵茶馆 · Web 麻将馆（四川血战 · 武汉红中赖子杠）</title>
+  <title>蜀韵茶馆 · Web 麻将馆（四川血战 · 武汉红中赖子杠 · 技能麻将）</title>
   <link rel="stylesheet" href="/css/common.css" />
   <link rel="stylesheet" href="/css/game.css" />
 </head>
@@ -16,7 +16,7 @@
     <div class="topbar">
       <div class="brand">
         <span>🀄 蜀韵茶馆</span>
-        <span class="brand-sub">川麻血战 · 武汉红中赖子杠</span>
+        <span class="brand-sub">川麻血战 · 武汉红中赖子杠 · 技能麻将</span>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <button id="btn-server-config" class="btn btn-sm native-only" type="button">服务器设置</button>
@@ -30,7 +30,7 @@
           <div class="auth-hero">
             <div class="auth-hero-tiles" id="hero-tiles"></div>
             <h1>蜀韵茶馆</h1>
-            <p>支持好友联机开房 &amp; 智能人机陪练 · 四川麻将 / 武汉麻将</p>
+            <p>支持好友联机开房 &amp; 智能人机陪练 · 川麻 / 武汉 / 怪规则 / 技能麻将</p>
           </div>
 
           <div id="guest-box" class="form-stack">
@@ -232,6 +232,8 @@
       <div id="seat-zone-bottom" class="seat-zone zone-bottom">
         <div id="ting-popover" class="ting-popover hidden"></div>
         <div id="action-bar" class="action-bar hidden"></div>
+        <div id="skill-cast-popover" class="skill-cast-popover hidden"></div>
+        <div id="skill-hand-bar" class="skill-hand-bar hidden"></div>
         <div id="self-play-row" class="self-play-row">
           <div id="self-melds-area"></div>
           <div id="self-hand-area" class="hand-row"></div>
@@ -369,6 +371,7 @@
         <button type="button" class="btn btn-sm" data-rules-tab="sichuan">四川麻将·血战到底</button>
         <button type="button" class="btn btn-sm" data-rules-tab="wuhan">武汉麻将·红中赖子杠</button>
         <button type="button" class="btn btn-sm" data-rules-tab="guai">怪规则麻将</button>
+        <button type="button" class="btn btn-sm" data-rules-tab="skill">技能麻将</button>
       </div>
       <div id="rules-modal-body" style="font-size:13px; line-height:1.7; color:#dceae3;"></div>
     </div>

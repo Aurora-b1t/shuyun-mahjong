@@ -16,7 +16,24 @@ const EXCLUDED_REL_PATHS = new Set([
 ]);
 
 const DEFAULT_SERVER_ORIGIN = 'http://10.0.2.2:3000';
-const serverOrigin = (process.env.SERVER_ORIGIN || DEFAULT_SERVER_ORIGIN).trim().replace(/\/+$/, '');
+
+function readLocalEnvServerOrigin() {
+  const envPath = path.resolve(MOBILE_DIR, '.env.local');
+  if (!fs.existsSync(envPath)) return '';
+  const content = fs.readFileSync(envPath, 'utf8');
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = line.match(/^SERVER_ORIGIN\s*=\s*(.*)$/);
+    if (!match) continue;
+    return match[1].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+  }
+  return '';
+}
+
+const serverOrigin = (process.env.SERVER_ORIGIN || readLocalEnvServerOrigin() || DEFAULT_SERVER_ORIGIN)
+  .trim()
+  .replace(/\/+$/, '');
 const skipCapSync = process.argv.includes('--no-cap-sync');
 
 function copyRecursive(srcDir, destDir, relBase = '') {

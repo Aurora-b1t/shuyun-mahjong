@@ -402,6 +402,20 @@ class SoundEffects {
     this._tone(130, 0.08, 'triangle', 0.1, 0.065);
   }
 
+  playSkillCast() {
+    const notes = [392, 523.25, 659.25, 880];
+    notes.forEach((f, i) => {
+      this._tone(f, 0.16, 'triangle', 0.11, i * 0.045);
+    });
+    this._tone(1174.66, 0.22, 'sine', 0.08, 0.18);
+  }
+
+  playSkillReflect() {
+    this._tone(1046.5, 0.09, 'sawtooth', 0.07, 0);
+    this._tone(1567.98, 0.18, 'triangle', 0.11, 0.055);
+    this._tone(2093, 0.22, 'sine', 0.06, 0.11);
+  }
+
   playPropThrow() {
     if (this.muted) return;
     const status = this._playPropBuffer('propThrow', {

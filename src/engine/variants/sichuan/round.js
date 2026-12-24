@@ -75,6 +75,7 @@ export class SichuanMahjongRound {
     this.phase = this.rules.swapThree ? 'SWAP_THREE' : 'DING_QUE';
     this.subPhase = null;
     this.currentTurnSeat = this.dealerSeat;
+    this.turnDirection = 1; // 1 = 逆时针, -1 = 顺时针
     this.turnCount = 0;
     this.winCounter = 0;
     this.lastActionWasGang = false;
@@ -205,14 +206,33 @@ export class SichuanMahjongRound {
 
   // ---- 扩展钩子（供派生玩法覆盖，默认即标准川麻行为） ----
 
+  _seatAtOffset(baseSeat, offset) {
+    return (((baseSeat + offset * this.turnDirection) % 4) + 4) % 4;
+  }
+
   /** 额外传给 evaluateHu / 听牌枚举的上下文，例如 { extraPatterns(shape) { return [...] } } */
-  _huExtraContext() {
+  _huExtraContext(_seat = null) {
     return {};
+  }
+
+  /** 该座位生效的规则对象（允许派生玩法做按座位覆写，如个人封顶抬高） */
+  _rulesForSeat(_seat = null) {
+    return this.rules;
   }
 
   /** 是否允许该座位碰这张牌 */
   _canPeng(_seat, _tile) {
     return true;
+  }
+
+  /** 是否允许该座位杠这张牌 */
+  _canGang(_seat, _gangType, _tile) {
+    return true;
+  }
+
+  /** 单笔胡牌赔付金额修正钩子 */
+  _huPaymentAmount(_payerSeat, _winnerSeat, baseAmount) {
+    return baseAmount;
   }
 
   /** 每位付款人应付的杠钱：暗杠 2 倍、补杠 1 倍、点杠 2 倍底分 */
@@ -221,8 +241,27 @@ export class SichuanMahjongRound {
     return gangType === 'BU_GANG' ? base : 2 * base;
   }
 
-  _evalHu(handTiles, melds, context) {
-    return evaluateHu(handTiles, melds, { ...this._huExtraContext(), ...context, rules: this.rules });
+  /** 生命周期钩子：全部定缺完成进入 PLAYING */
+  _onPlayingStarted() {}
+
+  /** 生命周期钩子：某座位摸到回合牌并进入 TURN_ACTION 之后 */
+  _onTurnDraw(_seat, _tile) {}
+
+  /** 生命周期钩子：某座位打出一张牌加入牌河之后 */
+  _onAfterDiscard(_seat, _tile) {}
+
+  /** 生命周期钩子：某座位胡牌标记 hasWon = true 之后 */
+  _onPlayerWon(_seat) {}
+
+  /** 视图中是否向 viewerSeat 明牌展示 pl 的手牌 */
+  _shouldRevealHand(pl, viewerSeat) {
+    return pl.seat === viewerSeat || this.phase === 'FINISHED' || pl.hasWon;
+  }
+
+  _evalHu(handTiles, melds, context, seat = null) {
+    const extra = this._huExtraContext(seat);
+    const rules = extra.rules ? { ...this._rulesForSeat(seat), ...extra.rules } : this._rulesForSeat(seat);
+    return evaluateHu(handTiles, melds, { ...extra, ...context, rules });
   }
 
   /**
@@ -338,6 +377,7 @@ export class SichuanMahjongRound {
         type: 'DING_QUE_DONE',
         voidSuits: this.players.map((p) => p.voidSuit),
       });
+      this._onPlayingStarted();
     }
 
     return { ok: true };
@@ -371,14 +411,19 @@ export class SichuanMahjongRound {
       this.lastGangEntry?.gangType === 'MING_GANG' &&
       this.rules.dianGangHuaMode === 'dian_pao';
 
-    return this._evalHu(p.hand, p.melds, {
-      voidSuit: p.voidSuit,
-      isZimo: !isPointGangPao,
-      isTianHu,
-      isDiHu,
-      isGangShangHua,
-      isHaiDiLaoYue,
-    });
+    return this._evalHu(
+      p.hand,
+      p.melds,
+      {
+        voidSuit: p.voidSuit,
+        isZimo: !isPointGangPao,
+        isTianHu,
+        isDiHu,
+        isGangShangHua,
+        isHaiDiLaoYue,
+      },
+      seat
+    );
   }
 
   getValidActions(seat) {
@@ -406,13 +451,18 @@ export class SichuanMahjongRound {
           for (let id = 0; id < TILE_KIND_COUNT; id += 1) {
             if (counts[id] === 4) {
               const code = ALL_TILES[id];
-              if (tileSuit(code) !== p.voidSuit) {
+              if (tileSuit(code) !== p.voidSuit && this._canGang(seat, 'AN_GANG', code)) {
                 actions.push({ type: 'AN_GANG', tile: code });
               }
             }
           }
           for (const meld of p.melds) {
-            if (meld.type === 'PENG' && p.hand.includes(meld.tile) && tileSuit(meld.tile) !== p.voidSuit) {
+            if (
+              meld.type === 'PENG' &&
+              p.hand.includes(meld.tile) &&
+              tileSuit(meld.tile) !== p.voidSuit &&
+              this._canGang(seat, 'BU_GANG', meld.tile)
+            ) {
               actions.push({ type: 'BU_GANG', tile: meld.tile });
             }
           }
@@ -505,24 +555,30 @@ export class SichuanMahjongRound {
     this.lastGangEntry = null;
 
     this._addEvent({ type: 'DISCARD', seat, tile, label: tileLabel(tile) });
+    this._onAfterDiscard(seat, tile);
 
     // Check claim options for other active players
     const optionsBySeat = {};
     let anyClaim = false;
 
     for (let offset = 1; offset <= 3; offset += 1) {
-      const s = (seat + offset) % 4;
+      const s = this._seatAtOffset(seat, offset);
       const opp = this.players[s];
       if (opp.hasWon) continue;
 
       const opts = [];
-      const huEval = this._evalHu([...opp.hand, tile], opp.melds, {
-        voidSuit: opp.voidSuit,
-        isZimo: false,
-        isDiHu: isFirstDealerDiscard,
-        isGangShangPao,
-        isHaiDiPao,
-      });
+      const huEval = this._evalHu(
+        [...opp.hand, tile],
+        opp.melds,
+        {
+          voidSuit: opp.voidSuit,
+          isZimo: false,
+          isDiHu: isFirstDealerDiscard,
+          isGangShangPao,
+          isHaiDiPao,
+        },
+        s
+      );
 
       if (huEval.valid && huEval.fan > (opp.passedHuMaxFan ?? -1)) {
         opts.push({
@@ -536,7 +592,7 @@ export class SichuanMahjongRound {
 
       if (tileSuit(tile) !== opp.voidSuit) {
         const count = opp.hand.filter((t) => t === tile).length;
-        if (count === 3 && this.remainingWall > 0) {
+        if (count === 3 && this.remainingWall > 0 && this._canGang(s, 'MING_GANG', tile)) {
           opts.push({ type: 'MING_GANG', tile });
         }
         if (count >= 2 && this._canPeng(s, tile)) {
@@ -591,13 +647,15 @@ export class SichuanMahjongRound {
     const payments = [];
     if (isPointGangPao) {
       const payer = this.lastGangEntry.sourceSeat;
-      this._transfer(payer, seat, huEval.score);
-      payments.push({ fromSeat: payer, toSeat: seat, amount: huEval.score });
+      const payAmt = this._huPaymentAmount(payer, seat, huEval.score);
+      this._transfer(payer, seat, payAmt);
+      payments.push({ fromSeat: payer, toSeat: seat, amount: payAmt });
     } else {
       for (const opp of this.players) {
         if (opp.seat === seat || opp.hasWon) continue;
-        this._transfer(opp.seat, seat, huEval.score);
-        payments.push({ fromSeat: opp.seat, toSeat: seat, amount: huEval.score });
+        const payAmt = this._huPaymentAmount(opp.seat, seat, huEval.score);
+        this._transfer(opp.seat, seat, payAmt);
+        payments.push({ fromSeat: opp.seat, toSeat: seat, amount: payAmt });
       }
     }
 
@@ -605,6 +663,7 @@ export class SichuanMahjongRound {
     p.hasWon = true;
     p.lastDrawnTile = null;
     p.winOrder = this.winCounter;
+    this._onPlayerWon(seat);
     p.winInfo = {
       winOrder: this.winCounter,
       isZimo: !isPointGangPao,
@@ -654,6 +713,9 @@ export class SichuanMahjongRound {
     if (tileSuit(tile) === p.voidSuit) {
       return { ok: false, error: '不能杠定缺花色' };
     }
+    if (!this._canGang(seat, 'AN_GANG', tile)) {
+      return { ok: false, error: '当前被封印，无法杠牌' };
+    }
     const count = p.hand.filter((t) => t === tile).length;
     if (count !== 4) {
       return { ok: false, error: '手牌不足4张，无法暗杠' };
@@ -702,6 +764,9 @@ export class SichuanMahjongRound {
     if (tileSuit(tile) === p.voidSuit) {
       return { ok: false, error: '不能杠定缺花色' };
     }
+    if (!this._canGang(seat, 'BU_GANG', tile)) {
+      return { ok: false, error: '当前被封印，无法杠牌' };
+    }
     const meldIdx = p.melds.findIndex((m) => m.type === 'PENG' && m.tile === tile);
     if (meldIdx === -1 || !p.hand.includes(tile)) {
       return { ok: false, error: '无法补杠该牌' };
@@ -711,14 +776,19 @@ export class SichuanMahjongRound {
     const optionsBySeat = {};
     let anyQiang = false;
     for (let offset = 1; offset <= 3; offset += 1) {
-      const s = (seat + offset) % 4;
+      const s = this._seatAtOffset(seat, offset);
       const opp = this.players[s];
       if (opp.hasWon) continue;
-      const huEval = this._evalHu([...opp.hand, tile], opp.melds, {
-        voidSuit: opp.voidSuit,
-        isZimo: false,
-        isQiangGang: true,
-      });
+      const huEval = this._evalHu(
+        [...opp.hand, tile],
+        opp.melds,
+        {
+          voidSuit: opp.voidSuit,
+          isZimo: false,
+          isQiangGang: true,
+        },
+        s
+      );
       if (huEval.valid && huEval.fan > (opp.passedHuMaxFan ?? -1)) {
         optionsBySeat[s] = [
           {
@@ -839,10 +909,10 @@ export class SichuanMahjongRound {
       return { ok: true };
     }
 
-    // Did anyone choose HU? (in counterclockwise order from fromSeat)
+    // Did anyone choose HU? (in turn direction order from fromSeat)
     const huWinners = [];
     for (let offset = 1; offset <= 3; offset += 1) {
-      const s = (claim.fromSeat + offset) % 4;
+      const s = this._seatAtOffset(claim.fromSeat, offset);
       if (claim.responses[s] === 'HU') {
         huWinners.push(s);
       }
@@ -985,13 +1055,15 @@ export class SichuanMahjongRound {
       const p = this.players[winnerSeat];
       const huOpt = claim.optionsBySeat[winnerSeat].find((o) => o.type === 'HU');
       const huEval = huOpt.evalRes;
+      const payAmt = this._huPaymentAmount(fromSeat, winnerSeat, huEval.score);
 
-      this._transfer(fromSeat, winnerSeat, huEval.score);
-      const payments = [{ fromSeat, toSeat: winnerSeat, amount: huEval.score }];
+      this._transfer(fromSeat, winnerSeat, payAmt);
+      const payments = [{ fromSeat, toSeat: winnerSeat, amount: payAmt }];
 
       this.winCounter += 1;
       p.hasWon = true;
       p.winOrder = this.winCounter;
+      this._onPlayerWon(winnerSeat);
       p.winInfo = {
         winOrder: this.winCounter,
         isZimo: false,
@@ -1008,7 +1080,7 @@ export class SichuanMahjongRound {
         rawFan: huEval.rawFan,
         scorePerPayer: huEval.score,
         hujiaoTransfer: idx === 0 ? transferredAmount : 0,
-        totalGain: huEval.score + (idx === 0 ? transferredAmount : 0),
+        totalGain: payAmt + (idx === 0 ? transferredAmount : 0),
         payments,
       };
 
@@ -1034,6 +1106,16 @@ export class SichuanMahjongRound {
     }
   }
 
+  _findNextTurnSeat(seat) {
+    for (let offset = 1; offset <= 4; offset += 1) {
+      const s = this._seatAtOffset(seat, offset);
+      if (!this.players[s].hasWon) {
+        return s;
+      }
+    }
+    return null;
+  }
+
   _advanceTurnFrom(seat) {
     this.lastActionWasGang = false;
     this.lastGangEntry = null;
@@ -1043,15 +1125,7 @@ export class SichuanMahjongRound {
       return;
     }
 
-    let nextSeat = null;
-    for (let offset = 1; offset <= 4; offset += 1) {
-      const s = (seat + offset) % 4;
-      if (!this.players[s].hasWon) {
-        nextSeat = s;
-        break;
-      }
-    }
-
+    const nextSeat = this._findNextTurnSeat(seat);
     if (nextSeat === null) {
       this._finishRound('three_hu');
       return;
@@ -1069,6 +1143,7 @@ export class SichuanMahjongRound {
     this.currentTurnSeat = nextSeat;
     this.subPhase = 'TURN_ACTION';
     this._addEvent({ type: 'DRAW', seat: nextSeat, remainingWall: this.remainingWall });
+    this._onTurnDraw(nextSeat, tile);
   }
 
   _finishRound(endReason) {
@@ -1091,7 +1166,14 @@ export class SichuanMahjongRound {
 
         let waits = [];
         if (!isHuaZhu) {
-          waits = getTingOptions(p.hand, p.melds, p.voidSuit, this._visibleCountsForSeat(s), this.rules, this._huExtraContext());
+          waits = getTingOptions(
+            p.hand,
+            p.melds,
+            p.voidSuit,
+            this._visibleCountsForSeat(s),
+            this._rulesForSeat(s),
+            this._huExtraContext(s)
+          );
         }
         const isTing = !isHuaZhu && waits.length > 0;
         const maxTingScore = isTing ? Math.max(...waits.map((w) => w.score)) : 0;
@@ -1246,17 +1328,17 @@ export class SichuanMahjongRound {
     let currentTingWaits = [];
     if (this.phase === 'PLAYING' && p && !p.hasWon) {
       const visible = this._visibleCountsForSeat(viewerSeat);
+      const seatRules = this._rulesForSeat(viewerSeat);
+      const seatExtra = this._huExtraContext(viewerSeat);
       if (
         (this.subPhase === 'TURN_ACTION' || this.subPhase === 'DISCARD_ONLY') &&
         this.currentTurnSeat === viewerSeat
       ) {
-        tingHints = getDiscardTingHints(p.hand, p.melds, p.voidSuit, visible, this.rules, this._huExtraContext());
+        tingHints = getDiscardTingHints(p.hand, p.melds, p.voidSuit, visible, seatRules, seatExtra);
       } else if (p.hand.length + p.melds.length * 3 === 13) {
-        currentTingWaits = getTingOptions(p.hand, p.melds, p.voidSuit, visible, this.rules, this._huExtraContext());
+        currentTingWaits = getTingOptions(p.hand, p.melds, p.voidSuit, visible, seatRules, seatExtra);
       }
     }
-
-    const revealAllHands = this.phase === 'FINISHED';
 
     return {
       variantId: this.variantId,
@@ -1290,7 +1372,7 @@ export class SichuanMahjongRound {
       settlement: this.settlement,
       players: this.players.map((pl) => {
         const isSelf = pl.seat === viewerSeat;
-        const showHand = isSelf || revealAllHands || pl.hasWon;
+        const showHand = this._shouldRevealHand(pl, viewerSeat);
         return {
           seat: pl.seat,
           handCount: pl.hand.length,
