@@ -1469,6 +1469,8 @@
   transform: translate(-50%, -50%);
   z-index: 3000;
   pointer-events: none;
+  max-width: 90vw;
+  text-align: center;
   padding: 14px 36px;
   border-radius: 18px;
   background: radial-gradient(circle, rgba(166, 30, 22, 0.94), rgba(88, 13, 10, 0.94));
@@ -2807,6 +2809,10 @@
   .callout-overlay {
     font-size: 22px;
     padding: 10px 24px;
+  }
+
+  .callout-overlay.callout-guai {
+    font-size: 19px;
   }
 
   .bubble-slot-top {

@@ -176,6 +176,26 @@ test('guai twist rules: 封顶抬高 raises cap, 命运定缺 assigns void suits
   getVariant('guai').runAutoStep(fateSwap, [0, 1, 2, 3], () => 'normal');
   assert.equal(fateSwap.phase, 'PLAYING');
   assert.ok(fateSwap.players.every((p, s) => p.voidSuit === fateSwap.fateSuits[s]));
+
+  // 无效 fateSuits（空数组、长度不足、含非法花色）应回退为随机合法花色，不能卡死在 DING_QUE
+  for (const bad of [[], ['W', 'T'], ['W', 'T', 'B', 'X']]) {
+    const r = new GuaiMahjongRound({ rules: NO_CAP, guaiRuleId: 'fate_que', fateSuits: bad });
+    assert.equal(r.phase, 'PLAYING');
+    assert.equal(r.fateSuits.length, 4);
+    assert.ok(r.players.every((p) => ['W', 'T', 'B'].includes(p.voidSuit)));
+  }
+
+  // 封顶上限调大至 20，sky_high 在 20 番基础上抬高到 22 番且分值为安全整数
+  assert.equal(sanitizeRules({ variant: 'guai', maxFan: 20 }).maxFan, 20);
+  assert.equal(sanitizeRules({ variant: 'guai', maxFan: 50 }).maxFan, 20);
+  const skyMax = new GuaiMahjongRound({ rules: { ...NO_CAP, baseScore: 100, maxFan: 20 }, guaiRuleId: 'sky_high' });
+  assert.equal(skyMax.rules.maxFan, 22);
+  assert.match(skyMax.getGuaiRuleInfo().desc, /22 番/);
+  for (let s = 0; s < 4; s += 1) skyMax.submitDingQue(s, 'B');
+  const scoreRes = skyMax._evalHu(QIDUI, [], { isZimo: true });
+  assert.ok(Number.isSafeInteger(scoreRes.score) && scoreRes.score > 0);
+  assert.equal(100 * (2 ** 22), 419430400);
+  assert.ok(Number.isSafeInteger(100 * (2 ** 22)));
 });
 
 test('guai settlement: carries the rule info and a note; abort also annotates', () => {

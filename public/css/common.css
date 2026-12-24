@@ -347,3 +347,11 @@ select {
   font-weight: 800;
   color: #1c2c24;
 }
+
+.field-help {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted, #93aba2);
+}

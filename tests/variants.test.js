@@ -141,6 +141,12 @@ test('sanitizeRules: validates per variant schema and keeps legacy rules working
   assert.equal(clamped.turnTimeoutSec, 0);
   assert.equal('junk' in clamped, false);
 
+  // 封顶上限校验（川麻 / 武汉）
+  assert.equal(sanitizeRules({ maxFan: 20 }).maxFan, 20);
+  assert.equal(sanitizeRules({ maxFan: 99 }).maxFan, 20);
+  assert.equal(sanitizeRules({ variant: 'wuhan', capMultiplier: 2000 }).capMultiplier, 2000);
+  assert.equal(sanitizeRules({ variant: 'wuhan', capMultiplier: 9999 }).capMultiplier, 2000);
+
   // 未知玩法回退到默认玩法
   assert.equal(sanitizeRules({ variant: 'not-exist' }).variant, 'sichuan');
   // 字符串布尔值

@@ -47,7 +47,10 @@ export class GuaiMahjongRound extends SichuanMahjongRound {
       this.rules = { ...this.rules, maxFan: baseMax + 2 };
     }
     if (ruleId === 'fate_que') {
-      const forced = Array.isArray(options.fateSuits) && options.fateSuits.every((s) => SUITS.includes(s));
+      const forced =
+        Array.isArray(options.fateSuits) &&
+        options.fateSuits.length === 4 &&
+        options.fateSuits.every((s) => SUITS.includes(s));
       this.fateSuits = forced ? [...options.fateSuits] : [0, 1, 2, 3].map(() => randomPick(SUITS));
     }
 

@@ -216,6 +216,12 @@ function connectWebSocket() {
       if (typeof msg.room?.serverNow === 'number') {
         state.serverClockOffsetMs = msg.room.serverNow - Date.now();
       }
+      if (msg.room.game) {
+        const evs = msg.room.game.events || [];
+        state.lastEventTs = evs.reduce((max, ev) => Math.max(max, ev?.ts || 0), 0);
+        state.lastPhase = msg.room.game.phase;
+        state.lastTurnSeat = msg.room.game.currentTurnSeat;
+      }
       state.room = msg.room;
       renderCurrentRoom();
     } else {
@@ -540,10 +546,14 @@ function handleSoundAndCalloutEvents(prevRoom, nextRoom) {
   const g = nextRoom?.game;
   if (!g) return;
 
-  const roundChanged = !prevRoom?.game || prevRoom.currentRound !== nextRoom.currentRound;
+  const roundChanged =
+    !prevRoom?.game ||
+    prevRoom.currentRound !== nextRoom.currentRound ||
+    (prevRoom.status === 'finished' && nextRoom.status === 'playing');
   if (roundChanged) {
     state.lastActionSummary = '';
     state.lastAnimatedDiscardKey = '';
+    state.lastSwapBannerRound = 0;
     state.pendingDrawAnim = false;
     SoundFX.playShuffle();
   }
@@ -798,7 +808,7 @@ function renderMahjongTable(r) {
   const mySeat = r.mySeat;
   $('hud-room-code').textContent = `房号 ${r.code}`;
   $('hud-round').textContent = `第 ${r.currentRound}/${r.totalRounds} 局`;
-  $('hud-rules').textContent = variantRulePieces(r.rules).join(' · ');
+  $('hud-rules').textContent = variantRulePieces({ ...r.rules, ...(g.rules || {}) }).join(' · ');
 
   $('btn-sound-toggle').textContent = `音效：${SoundFX.muted ? '关' : '开'}`;
   $('btn-voice-toggle').textContent = `语音：${SoundFX.voiceEnabled ? '开' : '关'}`;
@@ -924,7 +934,12 @@ function renderMahjongTable(r) {
     $('compass-turn').textContent = '定缺阶段';
   } else if (g.phase === 'PLAYING') {
     if (g.subPhase === 'CLAIM_DISCARD' || g.subPhase === 'CLAIM_QIANG_GANG') {
-      $('compass-turn').textContent = g.variantId === 'wuhan' ? '等待吃/碰/杠/胡响应' : '等待碰/杠/胡响应';
+      $('compass-turn').textContent =
+        g.variantId === 'wuhan'
+          ? '等待吃/碰/杠/胡响应'
+          : g.guaiRule?.id === 'no_peng'
+            ? '等待杠/胡响应'
+            : '等待碰/杠/胡响应';
     } else {
       const turnName = r.seats[g.currentTurnSeat]?.nickname || '';
       $('compass-turn').textContent =
@@ -1429,9 +1444,12 @@ function renderSelfZone(r, g) {
     }
   } else if (nonDiscardActions.length > 0) {
     const canChi = nonDiscardActions.some((a) => a.type === 'CHI');
-    hintText = hideShortcuts
-      ? (canChi ? '可响应吃 / 碰 / 杠 / 胡' : '可响应碰 / 杠 / 胡')
-      : (canChi ? '可响应吃 / 碰 / 杠 / 胡（或按 Space 过）' : '可响应碰 / 杠 / 胡（或按 Space 过）');
+    const claimText = canChi
+      ? '可响应吃 / 碰 / 杠 / 胡'
+      : g.guaiRule?.id === 'no_peng'
+        ? '可响应杠 / 胡'
+        : '可响应碰 / 杠 / 胡';
+    hintText = hideShortcuts ? claimText : `${claimText}（或按 Space 过）`;
     hintClass = 'active';
   }
 

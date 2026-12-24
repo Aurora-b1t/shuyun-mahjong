@@ -614,10 +614,21 @@ async function openMatchDetail(matchId) {
         const line = (s.deltas || [])
           .map((d, idx) => `${escapeHtml(names[idx] || `座${idx + 1}`)}: <strong>${d >= 0 ? '+' : ''}${d}</strong>`)
           .join(' | ');
+        const endLabel =
+          r.end_reason === 'wall_empty'
+            ? '流局'
+            : r.end_reason === 'hu'
+              ? '胡牌结束'
+              : r.end_reason === 'ended_early'
+                ? '提前结束'
+                : '血战结束';
+        const guaiBadge = s.guaiRule
+          ? ` <span class="badge badge-gold">${escapeHtml(`${s.guaiRule.icon}${s.guaiRule.name}`)}</span>`
+          : '';
         return `
           <div class="god-seat-box">
-            <div style="display:flex; justify-content:space-between; font-size:13px;">
-              <strong>第 ${r.round_number} 局（${r.end_reason === 'wall_empty' ? '流局' : r.end_reason === 'hu' ? '胡牌结束' : '血战结束'}）</strong>
+            <div style="display:flex; justify-content:space-between; font-size:13px; gap:8px; flex-wrap:wrap;">
+              <strong>第 ${r.round_number} 局（${endLabel}）${guaiBadge}</strong>
               <span>${new Date(r.created_at).toLocaleTimeString()}</span>
             </div>
             <div style="font-size:12px; margin-top:4px;">${line}</div>
@@ -829,15 +840,16 @@ function bindEvents() {
     e.preventDefault();
     try {
       const variant = getVariantMeta(settingsMeta, $('set-variant').value);
-      await apiFetch('/api/admin/settings', {
+      const nextDefaultRules = {
+        variant: variant.id,
+        ...readRuleFields($('set-variant-fields'), variant.ruleFields || []),
+        totalRounds: Number($('set-total-rounds').value),
+        turnTimeoutSec: Number($('set-timeout').value),
+      };
+      const res = await apiFetch('/api/admin/settings', {
         method: 'PUT',
         body: JSON.stringify({
-          default_rules: {
-            variant: variant.id,
-            ...readRuleFields($('set-variant-fields'), variant.ruleFields || []),
-            totalRounds: Number($('set-total-rounds').value),
-            turnTimeoutSec: Number($('set-timeout').value),
-          },
+          default_rules: nextDefaultRules,
           bot_delay_ms: Number($('set-bot-delay').value),
           initial_chips: Number($('set-init-chips').value),
           allow_guest: $('set-allow-guest').value === 'true',
@@ -846,6 +858,7 @@ function bindEvents() {
           announcement: $('set-announcement').value.trim(),
         }),
       });
+      settingsBaseRules = res.settings?.default_rules || nextDefaultRules;
       showToast('全局配置已保存并生效');
     } catch (err) {
       showToast(err.message, true);

@@ -936,3 +936,84 @@ test('Wuhan Mahjong end-to-end room creation, 1-round bot match, and DB persiste
     await app.close();
   }
 });
+
+test('Guai Mahjong end-to-end room creation, high maxFan, 1-round bot match, and DB persistence', async () => {
+  const app = await createAppServer({
+    port: 0,
+    host: '127.0.0.1',
+    dbPath: ':memory:',
+    botDelayMs: 20,
+    heartbeatIntervalMs: 0,
+  });
+
+  const base = `http://127.0.0.1:${app.port}`;
+  try {
+    const cfgRes = await fetch(`${base}/api/public/config`);
+    const cfg = await cfgRes.json();
+    const guai = cfg.variants.find((v) => v.id === 'guai');
+    assert.ok(guai, 'guai variant should be listed in /api/public/config');
+    const maxFanField = guai.ruleFields.find((f) => f.key === 'maxFan');
+    assert.ok(maxFanField);
+    assert.equal(maxFanField.max, 20);
+
+    const gRes = await fetch(`${base}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: '怪规则雀友' }),
+    });
+    const guest = await gRes.json();
+
+    const { ws } = await connectWs(app.port, guest.token);
+    const createdP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE');
+    ws.send(
+      JSON.stringify({
+        type: 'CREATE_ROOM',
+        name: '高封顶怪规则房',
+        rules: { variant: 'guai', totalRounds: 1, maxFan: 16, guaiRule: 'random' },
+      })
+    );
+    const created = await createdP;
+    assert.equal(created.room.rules.variant, 'guai');
+    assert.equal(created.room.rules.maxFan, 16);
+
+    const filledP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.every(Boolean));
+    ws.send(JSON.stringify({ type: 'FILL_BOTS', level: 'normal' }));
+    await filledP;
+
+    const startedP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.status === 'playing' && m.room.game?.guaiRule
+    );
+    ws.send(JSON.stringify({ type: 'START_MATCH' }));
+    const started = await startedP;
+    assert.ok(started.room.game.guaiRule.id);
+
+    const finishedP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.status === 'finished' && m.room.game?.phase === 'FINISHED',
+      15000
+    );
+    ws.send(JSON.stringify({ type: 'TOGGLE_TRUSTEE', trustee: true }));
+    const finished = await finishedP;
+
+    assert.equal(finished.room.game.variantId, 'guai');
+    assert.ok(finished.room.game.settlement.guaiRule?.id);
+    assert.equal(
+      finished.room.game.settlement.deltas.reduce((a, b) => a + b, 0),
+      0
+    );
+
+    const histRes = await fetch(`${base}/api/history`, {
+      headers: { Authorization: `Bearer ${guest.token}` },
+    });
+    const hist = await histRes.json();
+    assert.equal(hist.matches.length, 1);
+    assert.equal(hist.matches[0].rules.variant, 'guai');
+    assert.equal(hist.matches[0].rules.maxFan, 16);
+    assert.ok(hist.matches[0].rounds[0].summary.guaiRule?.id);
+
+    ws.close();
+  } finally {
+    await app.close();
+  }
+});
