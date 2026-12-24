@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蜀韵茶馆 · 后台管理系统</title>
+  <link rel="stylesheet" href="/css/common.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Admin Login -->
+  <div id="adm-login-screen" class="adm-login-wrap">
+    <div class="adm-login-card">
+      <div style="text-align:center; margin-bottom:20px;">
+        <h2 style="margin:0 0 6px; color:var(--adm-gold);">🀄 蜀韵茶馆 · 后台管理</h2>
+        <p style="margin:0; font-size:13px; color:var(--adm-muted);">管理员控制台（玩家管理 · 牌桌监控 · 规则配置）</p>
+      </div>
+      <form id="adm-login-form" class="form-stack">
+        <div class="form-field">
+          <label for="adm-user">管理员账号</label>
+          <input id="adm-user" class="input" value="admin" required />
+        </div>
+        <div class="form-field">
+          <label for="adm-pass">密码</label>
+          <input id="adm-pass" class="input" type="password" placeholder="请输入密码" required />
+        </div>
+        <button class="btn btn-gold" type="submit">登录后台</button>
+      </form>
+      <div style="margin-top:16px; text-align:center; font-size:12px;">
+        <a href="/">← 返回麻将大厅</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Dashboard Shell -->
+  <div id="adm-app" class="adm-shell hidden">
+    <aside class="adm-sidebar">
+      <div class="adm-brand">
+        <h2>🀄 蜀韵茶馆后台</h2>
+        <span id="adm-whoami">管理员</span>
+      </div>
+      <button class="nav-item active" data-tab="overview">📊 总览仪表盘</button>
+      <button class="nav-item" data-tab="rooms">🪑 实时房间监控</button>
+      <button class="nav-item" data-tab="users">👥 玩家账号管理</button>
+      <button class="nav-item" data-tab="matches">📜 历史对局记录</button>
+      <button class="nav-item" data-tab="settings">⚙️ 规则与系统配置</button>
+      <button class="nav-item" data-tab="audit">🛡️ 操作审计日志</button>
+      <div style="margin-top:auto; padding-top:14px; border-top:1px solid var(--adm-border); display:flex; flex-direction:column; gap:8px;">
+        <a href="/" class="btn btn-sm">前往游戏大厅</a>
+        <button id="btn-adm-logout" class="btn btn-sm btn-danger">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="adm-main">
+      <div id="default-pwd-warn" class="warn-banner hidden">
+        <span>⚠️ 安全提示：您当前仍在使用默认管理员密码，建议立即修改密码！</span>
+        <button id="btn-goto-pwd" class="btn btn-sm btn-danger">立即修改</button>
+      </div>
+
+      <!-- Tab 1: Overview -->
+      <section id="tab-overview" class="adm-tab">
+        <div class="adm-header">
+          <h1>总览仪表盘</h1>
+          <button id="btn-refresh-overview" class="btn btn-sm">刷新数据</button>
+        </div>
+        <div class="kpi-grid" id="kpi-grid"></div>
+
+        <div class="adm-panel">
+          <h3>📢 全服即时广播</h3>
+          <form id="broadcast-form" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <input id="broadcast-msg" class="input" style="flex:1; min-width:240px;" placeholder="输入向所有在线玩家发送的通知内容..." />
+            <label style="display:flex; align-items:center; gap:6px; font-size:13px; color:var(--adm-muted);">
+              <input id="broadcast-pin" type="checkbox" />
+              同步置顶公告
+            </label>
+            <button class="btn btn-gold" type="submit">发送广播</button>
+          </form>
+        </div>
+
+        <div class="adm-panel">
+          <h3>🌐 站点访问地址</h3>
+          <div id="adm-access-urls" style="font-size:13px; line-height:1.8;"></div>
+        </div>
+
+        <div class="adm-panel">
+          <h3>🕒 最近管理动态</h3>
+          <div id="adm-recent-audits" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Live Rooms -->
+      <section id="tab-rooms" class="adm-tab hidden">
+        <div class="adm-header">
+          <h1>实时房间监控</h1>
+          <div style="display:flex; gap:8px;">
+            <button id="btn-adm-create-room" class="btn btn-sm btn-gold">+ 新建房间</button>
+            <button id="btn-refresh-rooms" class="btn btn-sm">刷新</button>
+          </div>
+        </div>
+        <div class="adm-panel table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr>
+                <th>房号</th>
+                <th>房间名称</th>
+                <th>状态</th>
+                <th>玩家/人机</th>
+                <th>局数</th>
+                <th>阶段</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="adm-rooms-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Tab 3: Users -->
+      <section id="tab-users" class="adm-tab hidden">
+        <div class="adm-header">
+          <h1>玩家账号管理</h1>
+        </div>
+        <div class="adm-panel">
+          <div class="toolbar">
+            <input id="user-search-q" class="input" style="max-width:260px;" placeholder="搜索用户名或昵称..." />
+            <select id="user-filter" class="select" style="max-width:150px;">
+              <option value="all">全部账号</option>
+              <option value="active">正常账号</option>
+              <option value="banned">已封禁</option>
+              <option value="guest">游客</option>
+              <option value="registered">注册玩家</option>
+              <option value="admin">管理员</option>
+            </select>
+            <button id="btn-search-users" class="btn btn-sm btn-primary">查询</button>
+          </div>
+          <div class="table-wrap">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>昵称 / 用户名</th>
+                  <th>类型</th>
+                  <th>筹码</th>
+                  <th>胜/局</th>
+                  <th>总战绩</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="adm-users-tbody"></tbody>
+            </table>
+          </div>
+          <div id="users-pager" class="pager"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Matches -->
+      <section id="tab-matches" class="adm-tab hidden">
+        <div class="adm-header">
+          <h1>历史对局记录</h1>
+          <div style="display:flex; gap:8px;">
+            <select id="match-status-filter" class="select" style="width:auto;">
+              <option value="all">全部状态</option>
+              <option value="playing">进行中</option>
+              <option value="finished">已完成</option>
+              <option value="dissolved">已解散</option>
+            </select>
+            <button id="btn-refresh-matches" class="btn btn-sm">刷新</button>
+          </div>
+        </div>
+        <div class="adm-panel table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>房号 / 名称</th>
+                <th>状态</th>
+                <th>完成局数</th>
+                <th>参与者及战绩</th>
+                <th>开局时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="adm-matches-tbody"></tbody>
+          </table>
+          <div id="matches-pager" class="pager"></div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Settings -->
+      <section id="tab-settings" class="adm-tab hidden">
+        <div class="adm-header">
+          <h1>规则与系统配置</h1>
+        </div>
+        <form id="settings-form" class="adm-panel">
+          <h3>默认房间规则与全局参数</h3>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label>默认玩法</label>
+              <select id="set-variant" class="select"></select>
+            </div>
+            <!-- 玩法专属规则：按服务端下发的 ruleFields 自动渲染 -->
+            <div id="set-variant-fields" style="display:contents;"></div>
+            <div class="form-field">
+              <label>默认总局数</label>
+              <select id="set-total-rounds" class="select">
+                <option value="1">1 局</option>
+                <option value="4">4 局</option>
+                <option value="8">8 局</option>
+                <option value="12">12 局</option>
+                <option value="16">16 局</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>默认出牌限时（秒，0为不限）</label>
+              <input id="set-timeout" class="input" type="number" min="0" max="120" />
+            </div>
+            <div class="form-field">
+              <label>人机思考延迟（毫秒）</label>
+              <input id="set-bot-delay" class="input" type="number" min="50" max="5000" />
+            </div>
+            <div class="form-field">
+              <label>新用户初始筹码</label>
+              <input id="set-init-chips" class="input" type="number" min="0" />
+            </div>
+            <div class="form-field">
+              <label>允许游客快速入座</label>
+              <select id="set-allow-guest" class="select">
+                <option value="true">允许</option>
+                <option value="false">关闭</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>开放账号注册</label>
+              <select id="set-allow-register" class="select">
+                <option value="true">开放</option>
+                <option value="false">关闭</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>系统维护模式</label>
+              <select id="set-maintenance" class="select">
+                <option value="false">正常运行</option>
+                <option value="true">维护中（禁止开新局）</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-field" style="margin-top:12px;">
+            <label>大厅置顶公告</label>
+            <input id="set-announcement" class="input" maxlength="300" placeholder="留空则不显示横幅公告" />
+          </div>
+          <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+            <button class="btn btn-gold" type="submit">保存全局配置</button>
+          </div>
+        </form>
+
+        <form id="change-pwd-form" class="adm-panel">
+          <h3>🔐 修改管理员密码</h3>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label>当前密码</label>
+              <input id="pwd-old" class="input" type="password" required />
+            </div>
+            <div class="form-field">
+              <label>新密码（至少4位）</label>
+              <input id="pwd-new" class="input" type="password" required />
+            </div>
+          </div>
+          <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+            <button class="btn btn-primary" type="submit">更新密码</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Tab 6: Audit Logs -->
+      <section id="tab-audit" class="adm-tab hidden">
+        <div class="adm-header">
+          <h1>操作审计日志</h1>
+          <button id="btn-refresh-audit" class="btn btn-sm">刷新</button>
+        </div>
+        <div class="adm-panel table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>操作人</th>
+                <th>动作</th>
+                <th>目标</th>
+                <th>详情</th>
+              </tr>
+            </thead>
+            <tbody id="adm-audit-tbody"></tbody>
+          </table>
+          <div id="audit-pager" class="pager"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Room God-View Modal -->
+  <div id="room-detail-modal" class="modal-backdrop hidden">
+    <div class="modal-panel" style="max-width:860px;">
+      <div class="modal-header">
+        <h3 id="rd-title">牌桌实时监控</h3>
+        <button id="btn-close-rd" class="btn btn-sm">✕</button>
+      </div>
+      <div id="rd-body"></div>
+    </div>
+  </div>
+
+  <!-- Admin Create Room Modal -->
+  <div id="adm-create-room-modal" class="modal-backdrop hidden">
+    <div class="modal-panel" style="max-width:440px;">
+      <div class="modal-header">
+        <h3>管理员新建房间</h3>
+        <button id="btn-close-adm-create" class="btn btn-sm">✕</button>
+      </div>
+      <form id="adm-create-room-form" class="form-stack">
+        <div class="form-field">
+          <label>房间名称</label>
+          <input id="adm-new-room-name" class="input" value="官方娱乐桌" required />
+        </div>
+        <div class="form-field">
+          <label>自动填充人机</label>
+          <select id="adm-new-room-bots" class="select">
+            <option value="none">不填充（等待玩家加入）</option>
+            <option value="easy">填满 4 个萌新人机</option>
+            <option value="normal">填满 4 个老手人机</option>
+            <option value="hard">填满 4 个雀神人机</option>
+          </select>
+        </div>
+        <button class="btn btn-gold" type="submit">创建房间</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Match Detail Modal -->
+  <div id="match-detail-modal" class="modal-backdrop hidden">
+    <div class="modal-panel" style="max-width:760px;">
+      <div class="modal-header">
+        <h3 id="md-title">对局详情</h3>
+        <button id="btn-close-md" class="btn btn-sm">✕</button>
+      </div>
+      <div id="md-body"></div>
+    </div>
+  </div>
+
+  <!-- Generic User Action Modal -->
+  <div id="user-action-modal" class="modal-backdrop hidden">
+    <div class="modal-panel" style="max-width:440px;">
+      <div class="modal-header">
+        <h3 id="ua-title">玩家操作</h3>
+        <button id="btn-close-ua" class="btn btn-sm">✕</button>
+      </div>
+      <div id="ua-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/adminApp.js"></script>
+</body>
+</html>

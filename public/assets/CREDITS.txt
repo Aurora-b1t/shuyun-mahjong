@@ -1,0 +1,31 @@
+Assets Attribution & Licenses (All CC0 1.0 Universal Public Domain)
+
+1. Mahjong Tile Vector Artwork (public/assets/tiles/*.svg)
+   - Source: FluffyStuff/riichi-mahjong-tiles (Regular set)
+   - URL: https://github.com/FluffyStuff/riichi-mahjong-tiles
+   - License: CC0 1.0 Universal (Public Domain Dedication)
+
+2. Mahjong Tile Impact & Stick Sounds (public/assets/sounds/discard.wav, stick.wav)
+   - Source: pwmarcz/autotable (sourced from OpenGameArt: Thwack Sounds by Jordan Irwin / AntumDeluge & Casino Sound Effects)
+   - URL: https://github.com/pwmarcz/autotable
+   - License: CC0 1.0 Universal (Public Domain Dedication)
+
+3. Tabletop Card & Chip Audio Clips (public/assets/sounds/*.ogg)
+   - Source: Kenney — 54 Casino Sound Effects (Cards, Dice, Chips)
+   - URL: https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+   - License: CC0 1.0 Universal (Public Domain Dedication)
+
+4. Interactive Prop 3D Artwork (public/assets/props/*.png)
+   - Source: Microsoft Fluent UI Emoji (3D style: Rose, Cherry blossom, Sparkles, Egg, Tomato, Drop of blood, Bomb, Collision, Fire, Clinking beer mugs, Kiss mark, Sparkling heart)
+   - URL: https://github.com/microsoft/fluentui-emoji
+   - License: MIT License
+
+5. Interactive Prop Fried-Egg Splat Vector (public/assets/props/egg-splat.svg)
+   - Source: Wikimedia Commons / OpenClipArt (File:Fried-egg.svg)
+   - URL: https://commons.wikimedia.org/wiki/File:Fried-egg.svg
+   - License: CC0 1.0 Universal (Public Domain Dedication)
+
+6. Interactive Prop Sound Effects (public/assets/sounds/props/*.mp3)
+   - Source: Mixkit Free Sound Effects (Arrow whoosh #1491, Fairy magic sparkle #871, Cartoon quick splat #2890, Funny cartoon fast splat #2889, Bomb explosion in battle #2800, Glasses clinking #2836, Cartoon friendly kiss #2194)
+   - URL: https://mixkit.co/free-sound-effects/
+   - License: Mixkit Sound Effects Free License

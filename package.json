@@ -1,0 +1,14 @@
+{
+  "name": "sichuan-mahjong-web",
+  "version": "1.0.0",
+  "description": "Web-based Sichuan Mahjong (血战到底) multiplayer + AI bot game with Admin Console",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning src/server.js",
+    "test": "node --no-warnings=ExperimentalWarning --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

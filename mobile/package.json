@@ -1,0 +1,28 @@
+{
+  "name": "shuyun-mahjong-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync-web.mjs",
+    "assets:generate": "node scripts/generate-brand-assets.mjs && npx capacitor-assets generate --android",
+    "build:debug": "node scripts/sync-web.mjs && node scripts/build-android.mjs debug",
+    "build:release": "node scripts/sync-web.mjs && node scripts/build-android.mjs release",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/keep-awake": "^7.1.0",
+    "@capacitor-community/text-to-speech": "^6.1.0",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/haptics": "^7.0.5",
+    "@capacitor/screen-orientation": "^7.0.4",
+    "@capacitor/splash-screen": "^7.0.5",
+    "@capacitor/status-bar": "^7.0.6"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^7.6.11"
+  }
+}

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>蜀韵茶馆 · Web 麻将馆（四川血战 · 武汉红中赖子杠）</title>
+  <link rel="stylesheet" href="/css/common.css" />
+  <link rel="stylesheet" href="/css/game.css" />
+</head>
+<body>
+  <div id="announcement-bar" class="announcement-bar hidden"></div>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- 1. Auth Screen -->
+  <div id="auth-screen" class="page-shell">
+    <div class="topbar">
+      <div class="brand">
+        <span>🀄 蜀韵茶馆</span>
+        <span class="brand-sub">川麻血战 · 武汉红中赖子杠</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button id="btn-server-config" class="btn btn-sm native-only" type="button">服务器设置</button>
+        <a href="/admin" class="btn btn-sm web-only">后台管理</a>
+      </div>
+    </div>
+
+    <div class="auth-wrap">
+      <div class="card auth-card">
+        <div class="auth-col-left">
+          <div class="auth-hero">
+            <div class="auth-hero-tiles" id="hero-tiles"></div>
+            <h1>蜀韵茶馆</h1>
+            <p>支持好友联机开房 &amp; 智能人机陪练 · 四川麻将 / 武汉麻将</p>
+          </div>
+
+          <div id="guest-box" class="form-stack">
+            <div class="form-field">
+              <label for="guest-nickname">游客昵称（可直接开局）</label>
+              <input id="guest-nickname" class="input" maxlength="20" placeholder="输入昵称，留空自动生成" />
+            </div>
+            <button id="btn-guest-login" class="btn btn-gold">游客一键入座</button>
+          </div>
+        </div>
+
+        <div class="auth-col-right">
+          <div class="divider-text">或使用茶馆账号</div>
+
+          <div class="tab-row">
+            <button id="tab-login" class="tab-btn active" type="button">账号登录</button>
+            <button id="tab-register" class="tab-btn" type="button">注册新号</button>
+          </div>
+
+          <form id="auth-form" class="form-stack">
+            <div class="form-field">
+              <label for="auth-username">用户名（3-24位字母数字下划线）</label>
+              <input id="auth-username" class="input" autocomplete="username" required />
+            </div>
+            <div id="reg-nick-field" class="form-field hidden">
+              <label for="auth-nickname">游戏昵称</label>
+              <input id="auth-nickname" class="input" maxlength="20" placeholder="牌桌显示名字" />
+            </div>
+            <div class="form-field">
+              <label for="auth-password">密码</label>
+              <input id="auth-password" class="input" type="password" autocomplete="current-password" required />
+            </div>
+            <button id="btn-auth-submit" class="btn btn-primary" type="submit">登录进入茶馆</button>
+          </form>
+
+          <div class="auth-footer web-only">
+            管理员入口：<a href="/admin">打开后台管理台</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Lobby Screen -->
+  <div id="lobby-screen" class="page-shell hidden">
+    <div class="topbar">
+      <div class="brand">
+        <span>🀄 蜀韵茶馆</span>
+        <span class="brand-sub">大厅</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <button id="btn-rules-help-lobby" class="btn btn-sm">玩法规则</button>
+        <button id="btn-history" class="btn btn-sm">战绩明细</button>
+        <a id="lobby-admin-link" href="/admin" class="btn btn-sm hidden web-only">后台管理</a>
+        <button id="btn-logout" class="btn btn-sm">退出登录</button>
+      </div>
+    </div>
+
+    <div class="lobby-container">
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div class="card panel-box">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div id="lobby-avatar" class="avatar"></div>
+            <div>
+              <div id="lobby-nickname" style="font-size:17px; font-weight:800;"></div>
+              <div id="lobby-username" style="font-size:12px; color:var(--text-muted);"></div>
+            </div>
+          </div>
+          <div class="user-stats-grid">
+            <div class="stat-pill">
+              <div id="stat-chips" class="val">1000</div>
+              <div class="lbl">茶馆筹码</div>
+            </div>
+            <div class="stat-pill">
+              <div id="stat-wins" class="val">0</div>
+              <div class="lbl">胡牌次数</div>
+            </div>
+            <div class="stat-pill">
+              <div id="stat-score" class="val">0</div>
+              <div class="lbl">累计战绩</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card panel-box">
+          <h3 class="panel-title">快速组局</h3>
+          <div class="form-stack">
+            <button id="btn-open-create" class="btn btn-gold">创建新牌桌（可邀好友/加人机）</button>
+            <div style="display:flex; gap:8px;">
+              <input id="join-code-input" class="input" maxlength="6" placeholder="输入 6 位房间号" />
+              <button id="btn-join-code" class="btn btn-primary" style="flex-shrink:0;">加入</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card panel-box">
+        <div class="panel-title">
+          <span>牌桌列表</span>
+          <button id="btn-refresh-rooms" class="btn btn-sm">刷新</button>
+        </div>
+        <div id="room-list" class="room-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Waiting Room Screen -->
+  <div id="waiting-screen" class="page-shell hidden">
+    <div class="topbar">
+      <div class="brand">
+        <span id="wait-room-title">房间</span>
+        <span id="wait-room-code-badge" class="badge badge-gold"></span>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="btn-edit-rules" class="btn btn-sm hidden">修改规则</button>
+        <button id="btn-leave-wait" class="btn btn-sm btn-danger">离开房间</button>
+      </div>
+    </div>
+
+    <div class="waiting-wrap">
+      <div class="card panel-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div id="wait-rules-summary" style="font-size:13px; color:var(--text-muted);"></div>
+          <div id="wait-bot-fill-wrap" class="hidden" style="display:flex; gap:6px; align-items:center;">
+            <select id="fill-bot-level" class="select" style="width:auto; padding:5px 8px; font-size:12px;">
+              <option value="easy">萌新</option>
+              <option value="normal" selected>老手</option>
+              <option value="hard">雀神</option>
+            </select>
+            <button id="btn-fill-bots" class="btn btn-sm btn-primary">一键补齐人机</button>
+          </div>
+        </div>
+
+        <div id="wait-seats-grid" class="seat-grid"></div>
+
+        <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-top:10px;">
+          <button id="btn-wait-ready" class="btn btn-primary hidden">准备就绪</button>
+          <button id="btn-start-match" class="btn btn-gold hidden" style="min-width:180px;">开始血战到底</button>
+        </div>
+      </div>
+
+      <div class="card panel-box" style="display:flex; flex-direction:column; height:440px;">
+        <h3 class="panel-title">茶馆闲聊</h3>
+        <div id="wait-chat-log" class="chat-log"></div>
+        <form id="wait-chat-form" style="display:flex; gap:6px;">
+          <input id="wait-chat-input" class="input" maxlength="120" placeholder="说点什么..." />
+          <button class="btn btn-sm btn-primary" type="submit">发送</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Live Mahjong Table Screen -->
+  <div id="table-screen" class="table-page hidden">
+    <div class="table-hud">
+      <div class="table-hud-left">
+        <span class="badge badge-gold" id="hud-room-code">房间</span>
+        <span class="badge badge-green" id="hud-round">第 1/8 局</span>
+        <span id="hud-rules" style="color:var(--text-muted); font-size:12px;"></span>
+      </div>
+      <div class="table-hud-right">
+        <button id="btn-sound-toggle" class="btn btn-sm">音效：开</button>
+        <button id="btn-voice-toggle" class="btn btn-sm">语音：开</button>
+        <button id="btn-trustee-toggle" class="btn btn-sm">托管</button>
+        <button id="btn-rules-help-table" class="btn btn-sm">规则</button>
+        <button id="btn-end-match-early" class="btn btn-sm">提前结束</button>
+        <button id="btn-leave-table" class="btn btn-sm btn-danger">退房</button>
+      </div>
+    </div>
+
+    <div class="table-felt">
+      <div id="seat-zone-top" class="seat-zone zone-top"></div>
+      <div id="seat-zone-left" class="seat-zone zone-left"></div>
+
+      <div class="zone-center">
+        <div id="center-variant-bar" class="variant-info-bar hidden"></div>
+        <div class="center-arena">
+          <div id="river-top" class="center-river river-top"></div>
+          <div id="river-left" class="center-river river-left"></div>
+          <div class="compass-box" id="compass-box">
+            <div id="compass-dir-top" class="compass-dir dir-top">北</div>
+            <div id="compass-dir-right" class="compass-dir dir-right">南</div>
+            <div id="compass-dir-bottom" class="compass-dir dir-bottom">东</div>
+            <div id="compass-dir-left" class="compass-dir dir-left">西</div>
+            <div id="compass-wall" class="compass-wall">余 -- 张</div>
+            <div id="compass-timer" class="compass-timer">--</div>
+            <div id="compass-turn" class="compass-turn">准备中</div>
+            <div id="compass-last-action" class="compass-last-action"></div>
+          </div>
+          <div id="river-right" class="center-river river-right"></div>
+          <div id="river-bottom" class="center-river river-bottom"></div>
+        </div>
+        <div id="center-swap-banner" class="phase-banner center-float-top hidden"></div>
+        <div id="center-phase-panel" class="phase-banner center-float-mid hidden"></div>
+      </div>
+
+      <div id="seat-zone-right" class="seat-zone zone-right"></div>
+
+      <div id="seat-zone-bottom" class="seat-zone zone-bottom">
+        <div id="ting-popover" class="ting-popover hidden"></div>
+        <div id="action-bar" class="action-bar hidden"></div>
+        <div id="self-play-row" class="self-play-row">
+          <div id="self-melds-area"></div>
+          <div id="self-hand-area" class="hand-row"></div>
+        </div>
+        <div id="self-meta-bar" class="self-meta-bar"></div>
+      </div>
+
+      <!-- Persistent Overlays (never wiped by seat re-renders) -->
+      <div id="table-chat-bubbles" class="table-overlay-layer" aria-live="polite">
+        <div id="chat-bubble-top" class="bubble-slot bubble-slot-top"></div>
+        <div id="chat-bubble-left" class="bubble-slot bubble-slot-left"></div>
+        <div id="chat-bubble-right" class="bubble-slot bubble-slot-right"></div>
+        <div id="chat-bubble-bottom" class="bubble-slot bubble-slot-bottom"></div>
+      </div>
+      <div id="table-score-pops" class="table-overlay-layer">
+        <div id="score-pop-top" class="score-pop-slot slot-top"></div>
+        <div id="score-pop-left" class="score-pop-slot slot-left"></div>
+        <div id="score-pop-right" class="score-pop-slot slot-right"></div>
+        <div id="score-pop-bottom" class="score-pop-slot slot-bottom"></div>
+      </div>
+      <div id="table-live-chat-feed" class="live-chat-feed" aria-live="polite"></div>
+      <div id="table-props-layer" class="table-overlay-layer props-overlay-layer" aria-hidden="true"></div>
+    </div>
+
+    <div class="table-fab-bar">
+      <button id="btn-prop-fab" class="btn btn-primary btn-sm prop-fab" type="button" title="给牌友送花 / 扔鸡蛋（不限次数）">
+        <span>🎁 互动</span>
+      </button>
+      <button id="btn-chat-fab" class="btn btn-gold btn-sm chat-fab" type="button">
+        <span>💬 聊天</span>
+        <span id="chat-unread-badge" class="chat-unread-badge hidden">0</span>
+      </button>
+    </div>
+    <div id="table-chat-drawer" class="card chat-drawer hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="font-size:13px; color:var(--gold-soft);">牌桌聊天</strong>
+        <button id="btn-close-chat" class="btn btn-sm" style="padding:2px 8px;">✕</button>
+      </div>
+      <div id="table-chat-log" class="chat-log"></div>
+      <div class="quick-phrases" id="quick-phrases"></div>
+      <form id="table-chat-form" style="display:flex; gap:6px;">
+        <input id="table-chat-input" class="input" maxlength="120" placeholder="发一句快捷语或消息" />
+        <button class="btn btn-sm btn-primary" type="submit">发送</button>
+      </form>
+    </div>
+
+    <div id="prop-picker-popover" class="card prop-picker hidden" role="dialog" aria-label="互动道具">
+      <div class="prop-picker-header">
+        <div class="prop-picker-title-wrap">
+          <strong class="prop-picker-title">互动道具</strong>
+          <span class="prop-picker-sub">不限次数 · 长按狂扔</span>
+        </div>
+        <div class="prop-header-controls">
+          <div class="prop-burst-group" id="prop-burst-group" role="group" aria-label="连发数量">
+            <button type="button" class="prop-burst-btn active" data-burst="1">×1</button>
+            <button type="button" class="prop-burst-btn" data-burst="5">×5</button>
+            <button type="button" class="prop-burst-btn" data-burst="10">×10</button>
+          </div>
+          <button id="btn-close-props" class="btn btn-sm" type="button" style="padding:2px 8px;">✕</button>
+        </div>
+      </div>
+      <div id="prop-target-bar" class="prop-target-bar"></div>
+      <div id="prop-items-grid" class="prop-items-grid"></div>
+    </div>
+  </div>
+
+  <div id="callout-overlay" class="callout-overlay hidden"></div>
+
+  <!-- Modals -->
+  <div id="create-room-modal" class="modal-backdrop hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="room-modal-title">创建牌桌</h3>
+        <button id="btn-close-create-modal" class="btn btn-sm">✕</button>
+      </div>
+      <form id="create-room-form" class="form-stack">
+        <div class="form-field" id="room-name-field">
+          <label for="cfg-room-name">房间名称</label>
+          <input id="cfg-room-name" class="input" maxlength="28" placeholder="例如：周末血战一把" />
+        </div>
+        <div class="form-field" id="cfg-variant-field">
+          <label for="cfg-variant">玩法</label>
+          <select id="cfg-variant" class="select"></select>
+        </div>
+        <p id="cfg-variant-desc" style="margin:-4px 0 0; font-size:12px; color:var(--gold-soft);"></p>
+        <div class="rules-grid">
+          <div class="form-field">
+            <label for="cfg-total-rounds">总局数</label>
+            <select id="cfg-total-rounds" class="select">
+              <option value="1">1 局（单局体验）</option>
+              <option value="4">4 局</option>
+              <option value="8" selected>8 局</option>
+              <option value="12">12 局</option>
+              <option value="16">16 局</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="cfg-timeout">出牌限时</label>
+            <select id="cfg-timeout" class="select">
+              <option value="0">不限时（好友休闲）</option>
+              <option value="15">15 秒</option>
+              <option value="30" selected>30 秒</option>
+              <option value="60">60 秒</option>
+            </select>
+          </div>
+        </div>
+        <!-- 玩法专属规则：按服务端下发的 ruleFields 自动渲染 -->
+        <div id="cfg-variant-fields" class="rules-grid"></div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
+          <button type="button" id="btn-cancel-create" class="btn">取消</button>
+          <button type="submit" class="btn btn-gold" id="btn-submit-room-cfg">立即创建</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="settlement-modal" class="modal-backdrop hidden">
+    <div class="modal-panel" style="max-width:760px;">
+      <div class="modal-header">
+        <h3 id="settle-title">本局结算</h3>
+        <span id="settle-subtitle" class="badge badge-gold"></span>
+      </div>
+      <div id="settle-body"></div>
+      <div id="settle-footer" style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px; flex-wrap:wrap;"></div>
+    </div>
+  </div>
+
+  <div id="rules-modal" class="modal-backdrop hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="rules-modal-title">麻将玩法说明</h3>
+        <button id="btn-close-rules" class="btn btn-sm">✕</button>
+      </div>
+      <div id="rules-modal-tabs" style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm" data-rules-tab="sichuan">四川麻将·血战到底</button>
+        <button type="button" class="btn btn-sm" data-rules-tab="wuhan">武汉麻将·红中赖子杠</button>
+        <button type="button" class="btn btn-sm" data-rules-tab="guai">怪规则麻将</button>
+      </div>
+      <div id="rules-modal-body" style="font-size:13px; line-height:1.7; color:#dceae3;"></div>
+    </div>
+  </div>
+
+  <div id="history-modal" class="modal-backdrop hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3>个人战绩明细</h3>
+        <button id="btn-close-history" class="btn btn-sm">✕</button>
+      </div>
+      <div id="history-body"></div>
+    </div>
+  </div>
+
+  <div id="end-match-modal" class="modal-backdrop hidden">
+    <div class="modal-panel" style="max-width:440px;">
+      <div class="modal-header">
+        <h3 id="end-match-modal-title">提前结束对局</h3>
+        <span id="end-match-modal-badge" class="badge badge-gold hidden"></span>
+      </div>
+      <div id="end-match-modal-body" style="font-size:13px; line-height:1.6; color:#dceae3;"></div>
+      <div id="end-match-modal-footer" style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px; flex-wrap:wrap;"></div>
+    </div>
+  </div>
+
+  <div id="server-config-modal" class="modal-backdrop hidden">
+    <div class="modal-panel" style="max-width:440px;">
+      <div class="modal-header">
+        <h3>服务器地址设置</h3>
+        <button id="btn-close-server-modal" class="btn btn-sm" type="button">✕</button>
+      </div>
+      <form id="server-config-form" class="form-stack">
+        <div class="form-field">
+          <label for="cfg-server-origin">云服务器地址（HTTP / HTTPS）</label>
+          <input id="cfg-server-origin" class="input" placeholder="例如：https://mj.example.com 或 http://192.168.1.100:3000" required />
+        </div>
+        <p style="margin:0; font-size:12px; color:var(--text-muted); line-height:1.5;">
+          修改后仅保存在本机，用于连接自定义茶馆服务器或局域网调试端。
+        </p>
+        <div style="display:flex; justify-content:space-between; gap:10px; margin-top:6px; flex-wrap:wrap;">
+          <button type="button" id="btn-reset-server-origin" class="btn btn-sm">恢复默认</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="btn-cancel-server-modal" class="btn">取消</button>
+            <button type="submit" class="btn btn-gold">保存并重连</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/js/gameApp.js"></script>
+</body>
+</html>

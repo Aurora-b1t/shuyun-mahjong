@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">蜀韵茶馆</string>
+    <string name="title_activity_main">蜀韵茶馆</string>
+    <string name="package_name">com.shuyun.majiang</string>
+    <string name="custom_url_scheme">com.shuyun.majiang</string>
+</resources>

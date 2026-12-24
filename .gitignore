@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Mobile / Capacitor build & native artifacts
+mobile/node_modules/
+mobile/www/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/local.properties
+mobile/android/keystore.properties
+*.keystore
+*.jks
+
+# SQLite database & transient files
+data/*.db
+data/*.db-wal
+data/*.db-shm
