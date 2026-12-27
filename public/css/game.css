@@ -1313,8 +1313,8 @@
 
 /* Phase Overlays & Action Bar */
 .phase-banner {
-  background: rgba(9, 30, 22, 0.94);
-  border: 1.5px solid var(--gold);
+  background: rgba(10, 32, 24, 0.985);
+  border: 1.5px solid rgba(230, 184, 92, 0.72);
   border-radius: 12px;
   padding: 10px 16px;
   display: flex;
@@ -1322,8 +1322,28 @@
   gap: 12px;
   flex-wrap: wrap;
   justify-content: center;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   font-size: 13px;
+}
+
+.dingque-panel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+
+.dingque-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.dingque-title {
+  font-weight: 800;
+  color: var(--gold-soft);
 }
 
 .phase-timer-badge {
@@ -1471,6 +1491,7 @@
   pointer-events: none;
   max-width: 90vw;
   text-align: center;
+  word-break: keep-all;
   padding: 14px 36px;
   border-radius: 18px;
   background: radial-gradient(circle, rgba(166, 30, 22, 0.94), rgba(88, 13, 10, 0.94));
@@ -1512,23 +1533,23 @@
 }
 
 .callout-overlay.callout-skill {
-  background: radial-gradient(circle, rgba(168, 42, 138, 0.96), rgba(76, 16, 72, 0.97));
-  border-color: #ffd1f5;
+  background: radial-gradient(circle, rgba(66, 36, 92, 0.97), rgba(30, 18, 50, 0.98));
+  border-color: rgba(236, 198, 255, 0.85);
   font-size: 25px;
-  box-shadow: 0 0 36px rgba(255, 120, 230, 0.55), 0 16px 40px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
 }
 
 .callout-overlay.callout-reflect {
-  background: radial-gradient(circle, rgba(46, 148, 224, 0.96), rgba(16, 62, 118, 0.97));
-  border-color: #b8f1ff;
+  background: radial-gradient(circle, rgba(24, 78, 114, 0.97), rgba(12, 40, 68, 0.98));
+  border-color: rgba(164, 226, 255, 0.85);
   font-size: 26px;
-  box-shadow: 0 0 38px rgba(125, 228, 255, 0.7), 0 16px 40px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
 }
 
 /* 技能麻将：技能栏、释放浮层、状态标签与明牌框 */
 .skill-bar-title {
   font-weight: 800;
-  color: #ffb8f3;
+  color: #e8d0ff;
   white-space: nowrap;
 }
 
@@ -1557,9 +1578,9 @@
   border-radius: 4px;
   font-size: 10px;
   font-weight: 800;
-  background: rgba(168, 72, 214, 0.28);
-  color: #f3c8ff;
-  border: 1px solid rgba(214, 140, 255, 0.55);
+  background: rgba(132, 86, 178, 0.22);
+  color: #e2ccf5;
+  border: 1px solid rgba(196, 152, 236, 0.36);
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -1569,9 +1590,9 @@
   border-radius: 4px;
   font-size: 10px;
   font-weight: 800;
-  background: rgba(226, 62, 102, 0.3);
-  color: #ffd2de;
-  border: 1px solid rgba(255, 110, 148, 0.6);
+  background: rgba(196, 58, 86, 0.26);
+  color: #ffd4de;
+  border: 1px solid rgba(236, 116, 142, 0.45);
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -1587,9 +1608,9 @@
   border-radius: 4px;
   font-size: 10px;
   font-weight: 800;
-  background: rgba(255, 148, 38, 0.32);
-  color: #ffe8a6;
-  border: 1px solid rgba(255, 198, 86, 0.72);
+  background: rgba(212, 138, 36, 0.24);
+  color: #ffe6a8;
+  border: 1px solid rgba(236, 186, 88, 0.5);
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -1627,8 +1648,8 @@
   flex-wrap: wrap;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(16, 12, 28, 0.76);
-  border: 1px solid rgba(226, 138, 255, 0.36);
+  background: rgba(8, 24, 18, 0.82);
+  border: 1px solid rgba(230, 184, 92, 0.24);
   max-width: 98vw;
 }
 
@@ -1673,32 +1694,33 @@
 }
 
 .skill-card-btn.tone-nasty {
-  background: linear-gradient(135deg, rgba(168, 34, 96, 0.92), rgba(92, 18, 66, 0.94));
-  border-color: rgba(255, 132, 200, 0.65);
+  background: rgba(54, 22, 38, 0.92);
+  border-color: rgba(226, 118, 154, 0.52);
 }
 
 .skill-card-btn.tone-chaos {
-  background: linear-gradient(135deg, rgba(132, 62, 194, 0.92), rgba(66, 26, 118, 0.94));
-  border-color: rgba(212, 162, 255, 0.68);
+  background: rgba(38, 26, 58, 0.92);
+  border-color: rgba(182, 142, 236, 0.52);
 }
 
 .skill-card-btn.tone-buff {
-  background: linear-gradient(135deg, rgba(218, 128, 22, 0.94), rgba(132, 62, 12, 0.95));
-  border-color: rgba(255, 220, 128, 0.78);
+  background: rgba(56, 38, 16, 0.92);
+  border-color: rgba(232, 184, 92, 0.58);
 }
 
 .skill-card-btn.tone-passive {
-  background: linear-gradient(135deg, rgba(32, 124, 184, 0.92), rgba(16, 62, 108, 0.94));
-  border-color: rgba(142, 226, 255, 0.72);
+  background: rgba(16, 42, 58, 0.92);
+  border-color: rgba(116, 192, 232, 0.52);
 }
 
 .skill-card-btn.castable {
-  box-shadow: 0 0 12px rgba(255, 192, 240, 0.48);
-  animation: skillPulse 1.8s infinite ease-in-out;
+  animation: none;
+  border-color: rgba(242, 204, 114, 0.88);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 224, 138, 0.16);
 }
 
 .skill-card-btn.dimmed {
-  opacity: 0.78;
+  opacity: 0.62;
 }
 
 .skill-card-btn.selected {
@@ -1717,8 +1739,8 @@
   font-size: 9px;
   padding: 0 4px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #ffe89e;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 232, 168, 0.92);
 }
 
 @keyframes skillPulse {
@@ -1728,11 +1750,11 @@
 
 .skill-cast-popover {
   width: min(460px, 94vw);
-  background: rgba(20, 12, 34, 0.96);
-  border: 1.5px solid rgba(235, 148, 255, 0.78);
+  background: rgba(12, 28, 23, 0.985);
+  border: 1.5px solid rgba(230, 184, 92, 0.58);
   border-radius: 14px;
   padding: 10px 14px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2876,10 +2898,19 @@
   }
 
   .table-felt {
-    border-width: 3px;
+    border-width: 2px;
     grid-template-columns: clamp(92px, 13vw, 120px) 1fr clamp(92px, 13vw, 120px);
     padding: 2px max(6px, var(--safe-right)) max(3px, var(--safe-bottom)) max(6px, var(--safe-left));
     gap: 2px 4px;
+  }
+
+  .table-felt .seat-bot-tag {
+    display: none;
+  }
+
+  .seat-prop-hint {
+    font-size: 10px;
+    opacity: 0.48;
   }
 
   .zone-top {
@@ -2905,6 +2936,9 @@
     gap: 5px;
     border-radius: 8px;
     font-size: 11px;
+    background: rgba(7, 22, 16, 0.74);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
   }
 
   .seat-plate .avatar,
@@ -3001,6 +3035,8 @@
     flex-wrap: nowrap;
     max-width: 100%;
     overflow: hidden;
+    background: rgba(7, 22, 16, 0.72);
+    border-color: rgba(255, 255, 255, 0.14);
   }
 
   .variant-info-item {
@@ -3042,6 +3078,8 @@
     gap: 2px 4px;
     padding: 3px 6px;
     border-radius: 12px;
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(6, 22, 16, 0.34);
   }
 
   .center-river {
@@ -3068,36 +3106,50 @@
   }
 
   .compass-box {
-    width: 92px;
-    min-height: 52px;
-    padding: 8px 8px;
+    width: 112px;
+    min-height: 70px;
+    padding: 15px 16px;
     border-radius: 10px;
-    gap: 0;
+    gap: 1px;
   }
 
   .compass-dir {
     font-size: 9px;
   }
 
+  .compass-dir.dir-top { top: 3px; }
+  .compass-dir.dir-bottom { bottom: 3px; }
+  .compass-dir.dir-left { left: 4px; }
+  .compass-dir.dir-right { right: 4px; }
+
   .compass-wall {
-    font-size: 9px;
-    line-height: 1.1;
+    font-size: 9.5px;
+    line-height: 1.15;
   }
 
   .compass-turn {
-    font-size: 9px;
-    line-height: 1.1;
+    font-size: 9.5px;
+    line-height: 1.15;
   }
 
   .compass-timer {
-    font-size: 13px;
-    line-height: 1.05;
+    font-size: 14px;
+    line-height: 1.1;
   }
 
   .compass-last-action {
-    font-size: 8px;
-    min-height: 10px;
-    line-height: 1.1;
+    display: none;
+  }
+
+  .center-float-mid {
+    top: calc(50% + 10px);
+    max-width: 90%;
+  }
+
+  .phase-banner {
+    padding: 7px 12px;
+    gap: 8px;
+    font-size: 12px;
   }
 
   .zone-bottom {
@@ -3107,9 +3159,10 @@
   .action-bar {
     position: absolute;
     bottom: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    margin-bottom: 4px;
+    left: auto;
+    right: clamp(106px, 13.5vw, 148px);
+    transform: none;
+    margin-bottom: 3px;
     z-index: 25;
     width: max-content;
     max-width: 94vw;
@@ -3118,9 +3171,9 @@
   }
 
   .act-btn {
-    padding: 6px 14px;
-    font-size: 13px;
-    border-radius: 9px;
+    padding: 5px 12px;
+    font-size: 12px;
+    border-radius: 8px;
   }
 
   .ting-popover {
@@ -3185,17 +3238,23 @@
   }
 
   .callout-overlay {
-    font-size: 22px;
-    padding: 10px 24px;
+    font-size: 19px;
+    padding: 8px 20px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .callout-overlay.callout-guai {
-    font-size: 19px;
+    font-size: 16px;
+    letter-spacing: 0.5px;
   }
 
   .callout-overlay.callout-skill,
   .callout-overlay.callout-reflect {
-    font-size: 18px;
+    font-size: 15px;
+    letter-spacing: 0.5px;
   }
 
   .skill-hand-bar {
@@ -3368,18 +3427,51 @@
     font-size: 13px;
   }
 
+  #create-room-modal .modal-panel {
+    padding: 10px 14px;
+  }
+
+  #create-room-modal .modal-header {
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+  }
+
+  #create-room-form.form-stack {
+    gap: 5px;
+  }
+
+  #create-room-form .form-field label {
+    font-size: 11px;
+    margin-bottom: 1px;
+  }
+
+  #create-room-form .input,
+  #create-room-form .select {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .dingque-panel-wrap {
+    gap: 5px;
+  }
+
+  .dingque-title {
+    font-size: 12px;
+  }
+
   .dingque-options {
     flex-wrap: nowrap;
     gap: 8px;
   }
 
   .dingque-card {
-    width: 78px;
-    padding: 6px 5px;
+    width: 76px;
+    padding: 5px 5px;
     gap: 2px;
   }
 
   .dingque-card .suit-big {
-    font-size: 20px;
+    font-size: 18px;
+    line-height: 1.1;
   }
 }

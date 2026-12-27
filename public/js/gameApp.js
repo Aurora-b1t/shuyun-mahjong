@@ -1,4 +1,6 @@
 import { renderTileSvg, renderTileBackSvg, preloadTileAssets, SUIT_NAMES, tileLabel } from './tilesSvg.js';
+import { renderCardHtml } from './cardsAssets.js';
+import { getCustomTableRenderer } from './tableRenderers/index.js';
 import {
   DEFAULT_VARIANT_ID,
   getVariantList,
@@ -86,11 +88,59 @@ const state = {
   skillTargetSeat: null,
   skillGiveTile: null,
   lastPrivateSkillNoteSeq: 0,
+  activeQuickPhraseKey: '',
 };
 
 const $ = (id) => document.getElementById(id);
 
+function getActiveRenderer(room = state.room) {
+  if (!room) return null;
+  const meta = getVariantMeta(state.publicConfig, room.rules?.variant);
+  return getCustomTableRenderer(room, meta);
+}
+
+function createRendererCtx() {
+  return {
+    getRoom: () => state.room,
+    getLastEventTs: () => state.lastEventTs,
+    setLastEventTs: (ts) => {
+      state.lastEventTs = ts;
+    },
+    showCallout,
+    showToast,
+    spawnScorePop,
+    sendGameAction: (action) => {
+      state.ws?.send({ type: 'GAME_ACTION', action });
+    },
+  };
+}
+
+function renderQuickPhrasesForRoom(room) {
+  const renderer = getActiveRenderer(room);
+  const key = renderer?.id || 'mahjong';
+  if (state.activeQuickPhraseKey === key) return;
+  state.activeQuickPhraseKey = key;
+  const phrases = renderer?.quickPhrases || QUICK_PHRASES;
+  const container = $('quick-phrases');
+  if (!container) return;
+  container.innerHTML = phrases
+    .map((p) => `<button type="button" class="quick-phrase-btn" data-phrase="${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+    .join('');
+  container.querySelectorAll('[data-phrase]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.ws?.send({ type: 'CHAT', text: b.dataset.phrase });
+    });
+  });
+}
+
 function visualPosForSeat(seat, mySeat) {
+  const renderer = getActiveRenderer();
+  if (renderer && typeof renderer.visualPosForSeat === 'function') {
+    return renderer.visualPosForSeat(seat, mySeat, state.room?.seats?.length);
+  }
+  const n = state.room?.seats?.length || 4;
+  if (n === 3) return ['bottom', 'right', 'left'][(((seat - mySeat) % 3) + 3) % 3];
+  if (n === 2) return ['bottom', 'top'][(((seat - mySeat) % 2) + 2) % 2];
   return ['bottom', 'right', 'top', 'left'][(((seat - mySeat) % 4) + 4) % 4];
 }
 
@@ -179,9 +229,13 @@ function variantRulePieces(rules = {}, limit = 3) {
 
 // ---- Auth & Boot ----
 function renderHeroTiles() {
-  $('hero-tiles').innerHTML = ['W1', 'T5', 'B8', 'B1']
+  const tiles = ['W1', 'B8']
     .map((c) => `<div class="mj-tile mini-tile">${renderTileSvg(c)}</div>`)
     .join('');
+  const cards = ['RJ', 'SA']
+    .map((c) => renderCardHtml(c, { size: 'mini' }))
+    .join('');
+  $('hero-tiles').innerHTML = `${tiles}${cards}`;
 }
 
 function renderAuthScreen() {
@@ -315,7 +369,7 @@ function connectWebSocket() {
     renderChatLogs();
     if (state.room.status !== 'waiting') {
       SoundFX.playChat();
-      if (!msg.message.isSystem && typeof msg.message.seat === 'number' && msg.message.seat >= 0 && msg.message.seat <= 3) {
+      if (!msg.message.isSystem && typeof msg.message.seat === 'number' && msg.message.seat >= 0 && msg.message.seat < (state.room.seats?.length || 4)) {
         showSeatChatBubble(msg.message);
       }
       pushLiveChatFeed(msg.message);
@@ -388,7 +442,8 @@ function renderRoomList() {
           : r.status === 'playing'
             ? `<span class="badge badge-gold">对局中 ${r.currentRound}/${r.totalRounds}</span>`
             : '<span class="badge">已结束</span>';
-      const canJoin = r.status === 'waiting' && r.playerCount < 4;
+      const maxPlayers = r.maxPlayers || getVariantMeta(state.publicConfig, r.rules?.variant)?.playerCount || 4;
+      const canJoin = r.status === 'waiting' && r.playerCount < maxPlayers;
       return `
         <div class="room-card">
           <div class="room-card-head">
@@ -399,7 +454,7 @@ function renderRoomList() {
             ${statusBadge}
           </div>
           <div class="room-card-meta">
-            <span>人数：${r.playerCount}/4（人机 ${r.botCount}）</span>
+            <span>人数：${r.playerCount}/${maxPlayers}（人机 ${r.botCount}）</span>
             <span class="badge badge-gold">${escapeHtml(variantDisplayName(state.publicConfig, r.rules?.variant))}</span>
             ${variantRulePieces(r.rules).map((t) => `<span>${escapeHtml(t)}</span>`).join('')}
           </div>
@@ -434,7 +489,7 @@ function renderCurrentRoom() {
   if (r.status === 'waiting') {
     renderWaitingRoom(r);
   } else {
-    renderMahjongTable(r);
+    renderLiveTable(r);
   }
 }
 
@@ -443,6 +498,7 @@ function renderWaitingRoom(r) {
   $('settlement-modal').classList.add('hidden');
   clearInterval(state.countdownTimer);
   clearTableOverlays();
+  getActiveRenderer(r)?.preloadAssets?.();
 
   const isHost = state.user && r.hostUserId === state.user.id;
   $('wait-room-title').textContent = r.name;
@@ -464,9 +520,13 @@ function renderWaitingRoom(r) {
   $('btn-start-match').disabled = !(allOccupied && allReady);
   {
     const v = getVariantMeta(state.publicConfig, r.rules?.variant);
-    $('btn-start-match').textContent = `开始${v.subtitle || v.name}`;
+    $('btn-start-match').textContent = `开始${v.name || v.subtitle || '对局'}`;
   }
 
+  const seatCount = r.seats.length;
+  $('wait-seats-grid').className = [2, 3, 5, 6].includes(seatCount)
+    ? `seat-grid seat-grid-${seatCount}`
+    : 'seat-grid';
   $('wait-seats-grid').innerHTML = r.seats
     .map((s, idx) => {
       if (!s) {
@@ -550,6 +610,12 @@ function renderWaitingRoom(r) {
 function handleSoundAndCalloutEvents(prevRoom, nextRoom) {
   const g = nextRoom?.game;
   if (!g) return;
+
+  const customRenderer = getActiveRenderer(nextRoom);
+  if (customRenderer) {
+    customRenderer.onRoomState(prevRoom, nextRoom, createRendererCtx());
+    return;
+  }
 
   const roundChanged =
     !prevRoom?.game ||
@@ -771,7 +837,7 @@ function renderSeatPlateHtml(seatObj, gamePlayer, isDealer, isCurrentTurn, round
     : '';
   const dealerBadge = isDealer ? '<span class="dealer-seal">庄</span>' : '';
   const botTag = seatObj.isBot
-    ? `<span class="badge" style="font-size:10px; padding:1px 5px;">${BOT_LEVEL_LABELS[seatObj.botLevel] || '人机'}</span>`
+    ? `<span class="badge seat-bot-tag" style="font-size:10px; padding:1px 5px;">${BOT_LEVEL_LABELS[seatObj.botLevel] || '人机'}</span>`
     : seatObj.trustee
       ? '<span class="badge badge-gold" style="font-size:10px; padding:1px 5px;">托管</span>'
       : !seatObj.online
@@ -781,7 +847,7 @@ function renderSeatPlateHtml(seatObj, gamePlayer, isDealer, isCurrentTurn, round
   const deltaStr = roundDelta === 0 ? '' : ` (${roundDelta > 0 ? '+' : ''}${roundDelta})`;
   const skillCountBadge =
     typeof gamePlayer?.skillCount === 'number'
-      ? `<span class="skill-count-tag" title="剩余技能牌">🃏×${gamePlayer.skillCount}</span>`
+      ? `<span class="skill-count-tag" title="剩余技能牌">⚡${gamePlayer.skillCount}</span>`
       : '';
   const statusBadges = [];
   if (gamePlayer?.debuffs) {
@@ -866,6 +932,52 @@ function highlightMatchingTableTiles(tile) {
     .forEach((el) => {
       el.classList.add('tile-match-highlight');
     });
+}
+
+function renderLiveTable(r) {
+  const renderer = getActiveRenderer(r);
+  const tableFelt = document.querySelector('.table-felt');
+  tableFelt?.classList.toggle('layout-poker', Boolean(renderer));
+  renderQuickPhrasesForRoom(r);
+
+  if (!renderer) {
+    renderMahjongTable(r);
+    return;
+  }
+
+  setScreen('table');
+  const g = r.game;
+  if (!g) return;
+
+  const mySeat = r.mySeat;
+  $('hud-room-code').textContent = `房号 ${r.code}`;
+  $('hud-round').textContent = `第 ${r.currentRound}/${r.totalRounds} 局`;
+  $('hud-rules').textContent = variantRulePieces({ ...r.rules, ...(g.rules || {}) }).join(' · ');
+
+  $('btn-sound-toggle').textContent = `音效：${SoundFX.muted ? '关' : '开'}`;
+  $('btn-voice-toggle').textContent = `语音：${SoundFX.voiceEnabled ? '开' : '关'}`;
+  $('btn-end-match-early').classList.toggle('hidden', r.status !== 'playing');
+  const mySeatInfo = r.seats[mySeat];
+  $('btn-trustee-toggle').textContent = mySeatInfo?.trustee ? '取消托管' : '托管';
+  $('btn-trustee-toggle').className = `btn btn-sm ${mySeatInfo?.trustee ? 'btn-gold' : ''}`;
+
+  renderer.preloadAssets?.();
+  renderer.render(r, createRendererCtx());
+
+  const isActionableForMe = Array.isArray(g.validActions) && g.validActions.length > 0 && g.phase !== 'FINISHED';
+  startCountdownTimer(r.turnDeadlineAt, isActionableForMe, renderer);
+
+  if (g.phase === 'FINISHED' && g.settlement) {
+    renderSettlementModal(r, g.settlement);
+  } else {
+    $('settlement-modal').classList.add('hidden');
+  }
+
+  renderEndMatchModal(r);
+  renderChatLogs();
+  if (state.propPickerOpen) {
+    renderPropTargetBar(false);
+  }
 }
 
 function renderMahjongTable(r) {
@@ -1050,7 +1162,7 @@ function renderMahjongTable(r) {
 
   // Swap Three Reveal Toast/Banner
   const swapBanner = $('center-swap-banner');
-  if (g.mySwapResult && g.phase !== 'FINISHED' && state.lastSwapBannerRound !== r.currentRound) {
+  if (g.mySwapResult && g.phase === 'PLAYING' && state.lastSwapBannerRound !== r.currentRound) {
     swapBanner.innerHTML = `
       <span>🔄 <strong>${escapeHtml(g.mySwapResult.directionLabel)}</strong> · 换回：</span>
       <div style="display:flex; gap:3px;">
@@ -1084,7 +1196,7 @@ function renderMahjongTable(r) {
   }
 }
 
-function startCountdownTimer(deadlineAt, shouldTickSound = false) {
+function startCountdownTimer(deadlineAt, shouldTickSound = false, customRenderer = null) {
   clearInterval(state.countdownTimer);
   if (state.lastCountdownDeadlineAt !== (deadlineAt || null)) {
     state.lastUrgentTickSec = null;
@@ -1094,25 +1206,31 @@ function startCountdownTimer(deadlineAt, shouldTickSound = false) {
   const tick = () => {
     const phaseTimerEl = $('phase-panel-timer');
     if (!deadlineAt) {
-      el.textContent = '--';
-      el.classList.remove('urgent');
+      if (el) {
+        el.textContent = '--';
+        el.classList.remove('urgent');
+      }
       if (phaseTimerEl) {
         phaseTimerEl.textContent = '';
         phaseTimerEl.classList.add('hidden');
         phaseTimerEl.classList.remove('urgent');
       }
+      customRenderer?.updateTimerDisplay?.(null, false);
       return;
     }
     const now = Date.now() + (state.serverClockOffsetMs || 0);
     const sec = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
     const isUrgent = sec <= 5;
-    el.textContent = `${sec}s`;
-    el.classList.toggle('urgent', isUrgent);
+    if (el) {
+      el.textContent = `${sec}s`;
+      el.classList.toggle('urgent', isUrgent);
+    }
     if (phaseTimerEl) {
       phaseTimerEl.textContent = `⏱ ${sec}s`;
       phaseTimerEl.classList.remove('hidden');
       phaseTimerEl.classList.toggle('urgent', isUrgent);
     }
+    customRenderer?.updateTimerDisplay?.(sec, isUrgent);
     if (shouldTickSound && sec > 0 && isUrgent && state.lastUrgentTickSec !== sec) {
       state.lastUrgentTickSec = sec;
       SoundFX.playUrgentTick();
@@ -1185,9 +1303,9 @@ function renderPhaseOverlay(r, g) {
       }
       const minSuit = ['W', 'T', 'B'].sort((a, b) => counts[a] - counts[b])[0];
       panel.innerHTML = `
-        <div style="display:flex; flex-direction:column; gap:10px; align-items:center;">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center;">
-            <div style="font-weight:800; color:var(--gold-soft);">🎯 请选择本局定缺花色（推荐最少的那门）</div>
+        <div class="dingque-panel-wrap">
+          <div class="dingque-panel-head">
+            <div class="dingque-title">🎯 请选择本局定缺花色（推荐最少的那门）</div>
             <span id="phase-panel-timer" class="badge badge-gold phase-timer-badge hidden"></span>
           </div>
           <div class="dingque-options">
@@ -1668,6 +1786,57 @@ function renderEndMatchModal(r) {
 function renderSettlementModal(r, settlement) {
   const modal = $('settlement-modal');
   const isFinal = r.status === 'finished';
+  const customRenderer = getActiveRenderer(r);
+
+  if (customRenderer && typeof customRenderer.renderSettlement === 'function') {
+    const view = customRenderer.renderSettlement(r, settlement);
+    $('settle-title').textContent = view.title;
+    $('settle-subtitle').textContent = view.subtitle;
+    $('settle-body').innerHTML = view.bodyHtml;
+  } else {
+    renderMahjongSettlementBody(r, settlement, isFinal);
+  }
+
+  const footer = $('settle-footer');
+  const mySeatObj = r.seats[r.mySeat];
+  const isHost = state.user && r.hostUserId === state.user.id;
+  if (isFinal) {
+    footer.innerHTML = `
+      <button id="btn-settle-leave" class="btn">返回大厅</button>
+      ${isHost ? '<button id="btn-settle-restart" class="btn btn-gold">再来一局</button>' : ''}
+    `;
+    $('btn-settle-leave').addEventListener('click', () => {
+      state.ws.send({ type: 'LEAVE_ROOM', roomCode: r.code });
+    });
+    $('btn-settle-restart')?.addEventListener('click', () => {
+      state.ws.send({ type: 'RESTART_MATCH' });
+    });
+  } else {
+    const waitingHumans = r.seats.filter((s) => s && !s.isBot && !s.readyNext).length;
+    footer.innerHTML = `
+      <span style="font-size:12px; color:var(--text-muted); align-self:center;">
+        ${mySeatObj?.readyNext ? `已准备，等待其余 ${waitingHumans} 位玩家...` : '点击继续进入下一局'}
+      </span>
+      <button id="btn-settle-end-early" class="btn btn-danger">提前结束本场</button>
+      <button id="btn-settle-next" class="btn btn-gold" ${mySeatObj?.readyNext ? 'disabled' : ''}>
+        ${mySeatObj?.readyNext ? '已准备下一局' : '准备下一局'}
+      </button>
+    `;
+    $('btn-settle-end-early').addEventListener('click', () => {
+      SoundFX.playClick();
+      state.endConfirmOpen = true;
+      renderEndMatchModal(state.room);
+    });
+    $('btn-settle-next').addEventListener('click', () => {
+      SoundFX.playClick();
+      state.ws.send({ type: 'NEXT_ROUND' });
+    });
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function renderMahjongSettlementBody(r, settlement, isFinal) {
   if (isFinal && r.earlyEnded) {
     $('settle-title').textContent = `整场战报（提前结束 · 已完 ${r.completedRounds ?? 0}/${r.totalRounds} 局）`;
     $('settle-subtitle').textContent =
@@ -1744,7 +1913,7 @@ function renderSettlementModal(r, settlement) {
 
   // Special transfers summary (刮风下雨 / 查花猪 / 查大叫 / 退税 / 武汉皮子赖子金顶承包)
   const specialNotes = [];
-  if (settlement.nextDealerSeat !== undefined) {
+  if (!isFinal && settlement.nextDealerSeat !== undefined) {
     specialNotes.push(`🀄 下局庄家：${seatName(settlement.nextDealerSeat)}`);
   }
   for (const n of settlement.notes || []) {
@@ -1768,44 +1937,6 @@ function renderSettlementModal(r, settlement) {
     : '';
 
   $('settle-body').innerHTML = `${notesHtml}${playerRows}`;
-
-  const footer = $('settle-footer');
-  const mySeatObj = r.seats[r.mySeat];
-  const isHost = state.user && r.hostUserId === state.user.id;
-  if (isFinal) {
-    footer.innerHTML = `
-      <button id="btn-settle-leave" class="btn">返回大厅</button>
-      ${isHost ? '<button id="btn-settle-restart" class="btn btn-gold">再来一局</button>' : ''}
-    `;
-    $('btn-settle-leave').addEventListener('click', () => {
-      state.ws.send({ type: 'LEAVE_ROOM', roomCode: r.code });
-    });
-    $('btn-settle-restart')?.addEventListener('click', () => {
-      state.ws.send({ type: 'RESTART_MATCH' });
-    });
-  } else {
-    const waitingHumans = r.seats.filter((s) => s && !s.isBot && !s.readyNext).length;
-    footer.innerHTML = `
-      <span style="font-size:12px; color:var(--text-muted); align-self:center;">
-        ${mySeatObj?.readyNext ? `已准备，等待其余 ${waitingHumans} 位玩家...` : '点击继续进入下一局'}
-      </span>
-      <button id="btn-settle-end-early" class="btn btn-danger">提前结束本场</button>
-      <button id="btn-settle-next" class="btn btn-gold" ${mySeatObj?.readyNext ? 'disabled' : ''}>
-        ${mySeatObj?.readyNext ? '已准备下一局' : '准备下一局'}
-      </button>
-    `;
-    $('btn-settle-end-early').addEventListener('click', () => {
-      SoundFX.playClick();
-      state.endConfirmOpen = true;
-      renderEndMatchModal(state.room);
-    });
-    $('btn-settle-next').addEventListener('click', () => {
-      SoundFX.playClick();
-      state.ws.send({ type: 'NEXT_ROUND' });
-    });
-  }
-
-  modal.classList.remove('hidden');
 }
 
 // ---- Chat & Live Table Overlays ----
@@ -1846,6 +1977,7 @@ function clearTableOverlays() {
   state.skillGiveTile = null;
   state.lastPrivateSkillNoteSeq = 0;
   $('skill-cast-popover')?.classList.add('hidden');
+  getActiveRenderer()?.reset?.();
   updateChatUnreadBadge();
 }
 
@@ -1877,15 +2009,21 @@ function closePropPicker() {
 
 function getOpponentSeatEntries(room = state.room) {
   if (!room || !Array.isArray(room.seats)) return [];
+  const renderer = getActiveRenderer(room);
+  if (renderer && typeof renderer.getOpponentSeatEntries === 'function') {
+    return renderer.getOpponentSeatEntries(room);
+  }
   const mySeat = room.mySeat;
-  const relList = [
-    [1, '下家'],
-    [2, '对家'],
-    [3, '上家'],
-  ];
+  const seatCount = room.seats.length || 4;
+  const labelsByCount = {
+    2: [[1, '对手']],
+    3: [[1, '下家'], [2, '上家']],
+    4: [[1, '下家'], [2, '对家'], [3, '上家']],
+  };
+  const relList = labelsByCount[seatCount] || Array.from({ length: seatCount - 1 }, (_, i) => [i + 1, `座位${((mySeat + i + 1) % seatCount) + 1}`]);
   const entries = [];
   for (const [offset, posLabel] of relList) {
-    const sIdx = (mySeat + offset) % 4;
+    const sIdx = (mySeat + offset) % seatCount;
     const seatObj = room.seats[sIdx];
     if (seatObj) {
       entries.push({
@@ -2385,6 +2523,38 @@ function renderChatLogs() {
 }
 
 const RULES_HELP_HTML = {
+  doudizhu: `
+    <p><strong>1. 基础规则（3 人 54 张牌）：</strong>使用一副完整扑克牌（52 张 + 大小王）。每局每人发 <strong>17 张</strong>，留 <strong>3 张底牌</strong>。默认采用<strong>叫地主 / 抢地主</strong>模式：由<strong>庄家先喊</strong>「叫地主 / 不叫」，有人叫地主后其余未放弃玩家依次「抢地主 / 不抢」，若有人抢则首叫者获得一次最终回抢机会；每次抢地主倍数 <strong>×2</strong>（也可在建房时切换为 1/2/3 分叫分模式）。地主亮出并收走 3 张底牌（共 20 张）后先出牌。</p>
+    <p><strong>2. 牌点大小与合法牌型：</strong>大王 &gt; 小王 &gt; 2 &gt; A &gt; K &gt; Q &gt; J &gt; 10 &gt; … &gt; 3。支持<strong>单张、对子、三张、三带一、三带二、顺子（5~12张，不含2和王）、连对（3对起）、飞机（纯飞机 / 飞机带单 / 飞机带对）、四带二（可配）、炸弹、王炸</strong>。</p>
+    <p><strong>3. 翻倍机制：</strong>每次<strong>抢地主</strong>、每个<strong>炸弹</strong>或<strong>王炸</strong>均使本局倍数 <strong>×2</strong>；地主获胜且农民一张未出触发<strong>春天（×2）</strong>；农民获胜且地主仅出一手触发<strong>反春天（×2）</strong>；开启加倍环节时，选择加倍的一方结算再 <strong>×2</strong>（受封顶倍数限制）。</p>
+    <p><strong>4. 结算方式：</strong>先出完手牌的一方立即获胜。地主胜时两名农民各赔付 <code>底分 × 有效倍数</code> 给地主；农民胜时地主分别赔付给两名农民，严格零和结算。</p>
+    <p><strong>5. 快捷操作：</strong>支持点击单选与<strong>手指/鼠标滑动连选</strong>；桌面快捷键：<code>Enter</code> 出牌、<code>H</code> 循环提示、<code>Space</code> 不出、<code>Esc</code> 清空所选。</p>
+  `,
+  doudizhu4: `
+    <p><strong>1. 基础规则（4 人两副牌 108 张）：</strong>使用两副完整扑克牌（共 108 张，含 2 张大王 + 2 张小王）。每局每人发 <strong>25 张</strong>，留 <strong>8 张底牌</strong>，<strong>1 名地主 vs 3 名农民</strong>，地主收底牌后共 33 张手牌。</p>
+    <p><strong>2. 多级炸弹 &amp; 四王天王炸：</strong>支持 <strong>4 张、5 张、6 张、7 张、8 张</strong>同点数炸弹，张数越多越大（8炸 &gt; 7炸 &gt; 6炸 &gt; 5炸 &gt; 4炸），张数相同再比点数；<strong>四张王（2大王+2小王）</strong>为<strong>天王炸</strong>，全场最大压过一切！双大王、双小王可作普通对子打出。</p>
+    <p><strong>3. 带牌与翻倍：</strong>标准四人规则支持<strong>三带二、飞机带对、顺子、连对</strong>（建房时也可开启兼容三带一模式）。翻倍阶梯：<strong>4/5 炸 ×2</strong>、<strong>6/7 炸 ×4</strong>、<strong>8 炸 ×8</strong>、<strong>天王炸 ×8</strong>，另叠加抢地主、春天/反春天与加倍。</p>
+    <p><strong>4. 结算方式：</strong>其余 3 家连续不出则上手重新领出。地主胜收 3 位农民、农民胜由地主分别赔付 3 位农民，严格零和结算。</p>
+  `,
+  doudizhu4_ally: `
+    <p><strong>1. 基础规则（4 人单副牌 54 张 · 找朋友）：</strong>只使用<strong>一副标准 54 张扑克牌</strong>（含大小王），每人发 <strong>12 张</strong>，留 <strong>6 张底牌</strong>。叫/抢地主确定地主后，地主收走 6 张底牌（共 18 张）。</p>
+    <p><strong>2. 地主喊队友（暗庄 2v2 / 独打 1v3）：</strong>地主从 54 张牌中<strong>指定一张牌作为「盟友牌」</strong>（如大王、黑桃2、红桃A），谁手里持有该牌即为<strong>地主的暗队友</strong>！打出盟友牌之前，只有队友本人知道自己身份，全桌其余人（含地主）均未知；一旦盟友打出这张牌，全桌立刻揭晓 <strong>2v2 阵营</strong>！若开启独打规则，地主也可直接选<strong>明牌独打 1v3（倍数 ×2）</strong>或暗喊自己手里已有的牌打隐藏 1v3。</p>
+    <p><strong>3. 牌型与走牌：</strong>沿用经典单副牌 54 张全部斗地主牌型（单张、对子、三带一/二、顺子、连对、飞机、四带二、炸弹、王炸）；4 人局其余 3 家连过由上手自由领出，<strong>任意一方阵营有人先出完手牌即全阵营获胜</strong>。</p>
+    <p><strong>4. 结算与翻倍：</strong>炸弹/王炸、抢地主、春天/反春天、独打与加倍均可翻倍（受封顶限制）。2v2 按胜负两阵营两两配对严格零和结算，1v3 独打由地主与三位农民逐一结算。</p>
+  `,
+  texasholdem: `
+    <p><strong>1. 基础规则（无限注 2~6 人桌）：</strong>使用 52 张标准扑克牌（无大小王）。每位玩家发 <strong>2 张暗底牌</strong>，桌面依次翻出 <strong>3 张翻牌（Flop）→ 1 张转牌（Turn）→ 1 张河牌（River）</strong>共 5 张公共牌，从 7 张牌中组合最强 5 张牌比大小。</p>
+    <p><strong>2. 盲注与行动顺序：</strong>庄家钮（<code>D</code>）左手边为小盲（<code>SB</code>）与大盲（<code>BB</code>），2 人单挑时庄家兼任小盲。每轮可选<strong>弃牌、过牌、跟注、加注（自由滑块/快捷底池比例）或全下（ALL-IN）</strong>。</p>
+    <p><strong>3. 牌型从大到小：</strong><strong>皇家同花顺 &gt; 同花顺 &gt; 四条 &gt; 葫芦 &gt; 同花 &gt; 顺子（含A2345） &gt; 三条 &gt; 两对 &gt; 一对 &gt; 高牌</strong>。界面会实时提示您当前成牌牌型。</p>
+    <p><strong>4. 边池与结算：</strong>支持多人全下自动拆算<strong>主池 / 边池</strong>与全下跑马连续发牌；牌力相同平分底池（奇数筹码归庄家左手边起最近赢家），每手严格零和计入房间总分。快捷键：<code>F</code> 弃牌、<code>C</code> 过牌/跟注、<code>R</code> 确认加注。</p>
+  `,
+  hupai: `
+    <p><strong>1. 基础规则（3~6 人心理博弈）：</strong>整副牌均分给所有玩家（默认 54 张且<strong>大小王作万能牌</strong>，也可切换 52 张无王模式）。先清空手牌并通过终局检验的玩家获胜！</p>
+    <p><strong>2. 领出与跟出（可真可唬）：</strong>领出玩家选 <strong>1~4 张</strong>（可配最多 6 张）牌<strong>背面朝上扣入牌堆</strong>，并公开声明一个点数（如「3 张 Q」）。可以全出真牌，也可以夹带杂牌甚至全假牌<strong>唬人</strong>！下家可继续扣牌跟出同一声明点数，或选<strong>过牌</strong>；若其余人全部过牌，牌堆安全作废移出，由最后出牌者重新领出。</p>
+    <p><strong>3. 开牌抓唬（CHALLENGE）：</strong>任何时候轮到您表态，都可点击<strong>「不信！抓唬」</strong>翻开上家刚刚扣出的牌验真：</p>
+    <p>· <strong>抓唬成功（含假牌）</strong>：吹牛者现形，必须收走中央<strong>全部牌堆</strong>，由抓唬者领出新一轮！<br/>· <strong>误抓好人（全是真牌/万能王）</strong>：质疑者自己收走全部牌堆，由清白者领出！</p>
+    <p><strong>4. 终局验牌防偷跑：</strong>当玩家打出自己手里最后几张牌时，不会立刻判胜，其余玩家依次获得一次<strong>终局抓唬机会</strong>——抓到吹牛立刻收牌继续打，验真清白或全员放行即刻夺冠！快捷键：<code>Enter</code> 出牌、<code>Q</code> 抓唬、<code>Space</code> 过牌。</p>
+  `,
   sichuan: `
     <p><strong>1. 血战到底：</strong>108张牌（万、筒、条各36张）。一家胡牌后牌局不结束，余下未胡玩家继续打，直到三家胡牌或牌墙摸完为止。</p>
     <p><strong>2. 换三张 &amp; 定缺：</strong>开局选3张同花色交换，随后每家定一门缺牌。打牌时手里只要还有定缺花色，必须先打出定缺牌（有缺必先打缺）。</p>
@@ -2446,12 +2616,19 @@ function openRuleModal(mode, rules) {
 
   const variants = getVariantList(state.publicConfig);
   $('cfg-variant').innerHTML = variants
-    .map((v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.subtitle ? `${v.name}·${v.subtitle}` : v.name)}</option>`)
+    .map((v) => {
+      const label = v.subtitle ? `${v.name}·${v.subtitle}` : v.name;
+      const seatTag = v.configurableSeats ? `默认${v.playerCount || 4}人·可配` : `${v.playerCount || 4}人`;
+      return `<option value="${escapeHtml(v.id)}">${escapeHtml(label)}（${seatTag}）</option>`;
+    })
     .join('');
   $('cfg-variant').value = variantId;
   $('cfg-variant-field').classList.toggle('hidden', variants.length <= 1);
 
-  $('cfg-room-name').value = state.user ? `${state.user.nickname}的麻将馆` : '';
+  const selectedMeta = getVariantMeta(state.publicConfig, variantId);
+  const nameSuffix = selectedMeta.roomDefaultSuffix || (selectedMeta.category === 'poker' ? '的棋牌桌' : '的麻将馆');
+  $('cfg-room-name').value = state.user ? `${state.user.nickname}${nameSuffix}` : '';
+  $('cfg-room-name').dataset.autoDefault = $('cfg-room-name').value;
   $('cfg-total-rounds').value = String(r.totalRounds || 8);
   $('cfg-timeout').value = String(r.turnTimeoutSec ?? 30);
   renderRuleModalVariantFields(variantId, r);
@@ -2553,6 +2730,15 @@ function bindEvents() {
     const base = state.ruleModalBaseRules;
     // 切回原玩法时恢复原规则，切到新玩法时使用该玩法默认规则
     renderRuleModalVariantFields(variantId, base && base.variant === variantId ? base : null);
+    if (state.ruleModalMode === 'create' && state.user) {
+      const nameInput = $('cfg-room-name');
+      if (nameInput && (!nameInput.value.trim() || nameInput.value === nameInput.dataset.autoDefault)) {
+        const meta = getVariantMeta(state.publicConfig, variantId);
+        const suffix = meta.roomDefaultSuffix || (meta.category === 'poker' ? '的棋牌桌' : '的麻将馆');
+        nameInput.value = `${state.user.nickname}${suffix}`;
+        nameInput.dataset.autoDefault = nameInput.value;
+      }
+    }
   });
 
   $('create-room-form').addEventListener('submit', (e) => {
@@ -2660,14 +2846,7 @@ function bindEvents() {
     $('table-chat-input').value = '';
   });
 
-  $('quick-phrases').innerHTML = QUICK_PHRASES.map(
-    (p) => `<button type="button" class="quick-phrase-btn" data-phrase="${escapeHtml(p)}">${escapeHtml(p)}</button>`
-  ).join('');
-  $('quick-phrases').querySelectorAll('[data-phrase]').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.ws?.send({ type: 'CHAT', text: b.dataset.phrase });
-    });
-  });
+  renderQuickPhrasesForRoom(null);
 
   $('btn-chat-fab').addEventListener('click', () => {
     closePropPicker();
@@ -2819,10 +2998,19 @@ function bindEvents() {
       if (state.openSkillInstanceId) {
         closeSkillCastPopover();
       }
+      const customRenderer = getActiveRenderer();
+      if (customRenderer?.selectedCards?.size > 0 && state.currentScreen === 'table') {
+        customRenderer.selectedCards.clear();
+        renderLiveTable(state.room);
+      }
       return;
     }
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     if (!state.room || state.room.status !== 'playing') return;
+    const customRenderer = getActiveRenderer();
+    if (customRenderer && typeof customRenderer.handleKeyDown === 'function') {
+      if (customRenderer.handleKeyDown(e, state.room, createRendererCtx())) return;
+    }
     const actions = state.room.game?.validActions || [];
     const k = e.key.toLowerCase();
     if (k === 'h' && actions.some((a) => a.type === 'HU')) {
@@ -2846,6 +3034,12 @@ function bindEvents() {
     } else if (e.code === 'Space' && actions.some((a) => a.type === 'PASS')) {
       e.preventDefault();
       state.ws.send({ type: 'GAME_ACTION', action: { type: 'PASS' } });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.currentScreen === 'table' && state.room && getActiveRenderer(state.room)) {
+      renderLiveTable(state.room);
     }
   });
 }

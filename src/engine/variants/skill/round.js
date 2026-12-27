@@ -843,6 +843,23 @@ export class SkillMahjongRound extends SichuanMahjongRound {
     return this.settlement;
   }
 
+  getRecordSummary() {
+    const base = super.getRecordSummary();
+    return {
+      ...base,
+      players: (base.players || []).map((sp) => ({
+        ...sp,
+        remainingSkills: (this.skills[sp.seat] || []).map((entry) => ({
+          skillId: entry.skillId,
+          icon: SKILL_MAP[entry.skillId]?.icon || '🃏',
+          name: SKILL_MAP[entry.skillId]?.name || entry.skillId,
+        })),
+        finalDebuffs: { ...(this.debuffs[sp.seat] || {}) },
+        finalBuffs: { ...(this.buffs[sp.seat] || {}) },
+      })),
+    };
+  }
+
   _buildSkillStateForSeat(viewerSeat) {
     const isSelf = viewerSeat >= 0 && viewerSeat < 4;
     const canCastNow =

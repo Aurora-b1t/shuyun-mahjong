@@ -1,6 +1,6 @@
-# 蜀韵茶馆 · Web 麻将馆（四川麻将 · 武汉麻将）
+# 蜀韵茶馆 · Web 棋牌馆（四川麻将 · 武汉麻将 · 怪规则 · 技能麻将 · 经典斗地主）
 
-零外部依赖的 Node.js + SQLite Web 端多人麻将游戏，目前已内置**四川麻将（血战到底）**、**武汉麻将（红中赖子杠）**与趣味玩法**怪规则麻将**，支持好友实时联机开黑、多难度智能人机陪练，以及完整的后台管理系统。
+零外部依赖的 Node.js + SQLite Web 端多人棋牌游戏，目前已内置**四川麻将（血战到底）**、**武汉麻将（红中赖子杠）**、**怪规则麻将**、**技能麻将**与**经典斗地主（三人牌局）**，支持好友实时联机开黑、多难度智能人机陪练，以及完整的后台管理系统。
 
 ## 快速启动
 
@@ -46,6 +46,13 @@ npm start
 - **变异类**：🚫禁碰令、⛈️狂风暴雨（杠钱翻倍）、🚀封顶抬高（+2 番）、🎲命运定缺（系统随机定缺）。
 - **扩展方式**：在 `src/engine/variants/guai/rules.js` 登记新规则，并在 `guai/round.js` 中实现加番判定或覆盖川麻扩展钩子（`_huExtraContext` / `_canPeng` / `_gangPayment`）。
 
+## 经典斗地主（三人牌局）核心规则
+
+- **牌库与美术资源**：标准 54 张扑克牌（52 张花色牌 + 大小王），牌面采用现代简洁风格高清扑克牌资源（`Webisso/playing-cards` + `cardsJS` 蓝色几何牌背，已缓存至 `public/assets/cards/` 并带 jsDelivr CDN 自动回退）。
+- **叫地主 / 抢地主（默认）与叫分模式**：每人发 17 张牌、留 3 张底牌；默认由**庄家先喊**「叫地主 / 不叫」，后续未放弃玩家依次「抢地主 / 不抢」，若有人抢则首叫者可回抢一次，每次抢地主倍数 **×2**；三家全不叫自动重新发牌。亦可在建房时切换为经典 1/2/3 分叫分模式，并可选开启**加倍环节（×2）**。
+- **完整经典牌型**：单张、对子、三张、三带一、三带二、顺子（5~12 张，不含 2 和王）、连对（3 对起）、纯飞机 / 飞机带单 / 飞机带对、四带二（可配置两单/两对/禁出）、炸弹与王炸；支持点击与**滑动连选**及智能**提示**。
+- **翻倍与结算**：炸弹/王炸翻倍（×2）、春天/反春天（×2）、加倍（×2），支持自定义封顶倍数（或上不封顶），严格零和结算。
+
 ## 后台管理功能（`/admin`）
 
 - **总览仪表盘**：实时在线人数、活跃房间、运行中人机、今日已完局数、全服即时广播。
@@ -54,17 +61,17 @@ npm start
 - **对局记录与审计日志**：查看历史每场及每小局明细，完整记录后台管理操作。
 - **规则与系统配置**：热更新默认川麻规则、人机延迟、新用户初始筹码、游客/注册开关、置顶公告与维护模式。
 
-## 扩展新麻将玩法
+## 扩展新棋牌玩法（麻将 / 扑克 / 棋牌通用架构）
 
-项目已采用「玩法注册表」架构，可在保持现有川麻（血战到底）不变的前提下快速接入新麻将玩法：
+项目已升级为通用「多品类棋牌玩法注册表 + 动态座位数（2~6 人）+ 牌桌渲染器注册表」架构，可在保持现有玩法不变的前提下快速扩展更多麻将或扑克类棋牌（如跑得快、炸金花、德州扑克、掼蛋、干瞪眼、三人麻将等）：
 
-- **通用牌定义（`src/engine/tiles.js`）**：内置万/筒/条（`W1-W9`/`T1-T9`/`B1-B9`）、字牌（`Z1-Z7`：东南西北中发白）与花牌（`H1-H8`：春夏秋冬梅兰竹菊），并提供 `TILE_SETS`（如 `SICHUAN` 108 张、`WITH_HONORS` 136 张、`FULL` 144 张）。
-- **通用手牌分析（`src/engine/hand.js`）**：支持字牌、万能牌/癞子判胡、标准胡牌型（`isStandardHand`）、七对（`isSevenPairs`）、十三幺（`isThirteenOrphans`）以及无癞子全拆法枚举（`enumerateStandardDecompositions`）。
-- **规则 Schema 与玩法注册表（`src/engine/ruleSchema.js`、`src/engine/variants/index.js`）**：玩法通过 `ruleFields` 声明专属可配置项，服务端据此统一校验与补全默认值。
+- **麻将引擎基础**：`src/engine/tiles.js`（万/筒/条/字牌/花牌）与 `src/engine/hand.js`（癞子判胡、七对、十三幺）及前端 `public/js/tilesSvg.js`。
+- **扑克引擎基础**：`src/engine/cards.js`（内置 54/52/48/108 张 `CARD_DECKS` 牌库预设、安全洗牌、点数权重与排序）及前端 `public/js/cardsAssets.js`（全套 54 张高清扑克牌 + 牌背渲染与 CDN 回退）。
+- **规则 Schema 与玩法注册表（`src/engine/ruleSchema.js`、`src/engine/variants/index.js`）**：玩法声明 `category`（`'mahjong' | 'poker' | 'board'`）、`tableLayout`、`playerCount`（2~6 人）与 `ruleFields`，服务端与房间层 `roomManager.js` 自动适配座位数、规则校验、战绩入库与后台监控。
 - **新增玩法步骤**：
-  1. 在 `src/engine/variants/<id>/` 下实现满足 `MahjongRound` 接口的状态机、`runAutoStep` 人机/托管入口与 `ruleFields` 配置。
+  1. 在 `src/engine/variants/<id>/` 下实现满足通用 Round 接口的状态机、`runAutoStep` 人机/托管逻辑与 `ruleFields`。
   2. 在 `src/engine/variants/index.js` 调用 `registerVariant(...)` 注册该玩法。
-- **前端自动适配**：`public/js/variants.js` 与 `public/js/tilesSvg.js` 会根据服务端下发的玩法元数据自动渲染建房/后台规则表单、规则摘要以及字牌/花牌 SVG 牌面；若使用移动端 App，可在 `mobile` 目录下执行 `npm run sync` 同步最新静态资源。
+  3. 若需专属牌桌界面，在 `public/js/tableRenderers/` 新增渲染器并在 `public/js/tableRenderers/index.js` 注册即可自动复用房间大厅、聊天、倒计时、托管、提前结束投票、互动道具与结算弹窗。若使用移动端 App，可在 `mobile` 目录下执行 `npm run sync` 同步最新静态资源。
 
 ## 运行测试
 

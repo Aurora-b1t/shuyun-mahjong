@@ -6,6 +6,7 @@
   <title>蜀韵茶馆 · 后台管理系统</title>
   <link rel="stylesheet" href="/css/common.css" />
   <link rel="stylesheet" href="/css/admin.css" />
+  <link rel="stylesheet" href="/css/cards.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -165,6 +166,7 @@
               <option value="all">全部状态</option>
               <option value="playing">进行中</option>
               <option value="finished">已完成</option>
+              <option value="ended_early">提前结束</option>
               <option value="dissolved">已解散</option>
             </select>
             <button id="btn-refresh-matches" class="btn btn-sm">刷新</button>
@@ -323,12 +325,16 @@
           <input id="adm-new-room-name" class="input" value="官方娱乐桌" required />
         </div>
         <div class="form-field">
+          <label>玩法类型</label>
+          <select id="adm-new-room-variant" class="select"></select>
+        </div>
+        <div class="form-field">
           <label>自动填充人机</label>
           <select id="adm-new-room-bots" class="select">
             <option value="none">不填充（等待玩家加入）</option>
-            <option value="easy">填满 4 个萌新人机</option>
-            <option value="normal">填满 4 个老手人机</option>
-            <option value="hard">填满 4 个雀神人机</option>
+            <option value="easy">填满萌新人机</option>
+            <option value="normal">填满老手人机</option>
+            <option value="hard">填满雀神人机</option>
           </select>
         </div>
         <button class="btn btn-gold" type="submit">创建房间</button>
@@ -338,7 +344,7 @@
 
   <!-- Match Detail Modal -->
   <div id="match-detail-modal" class="modal-backdrop hidden">
-    <div class="modal-panel" style="max-width:760px;">
+    <div class="modal-panel" style="max-width:980px;">
       <div class="modal-header">
         <h3 id="md-title">对局详情</h3>
         <button id="btn-close-md" class="btn btn-sm">✕</button>

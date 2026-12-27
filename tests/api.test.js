@@ -1138,3 +1138,372 @@ test('Skill Mahjong end-to-end room creation, player skill casting via WS, 1-rou
     await app.close();
   }
 });
+
+test('Classic Dou Dizhu end-to-end: card assets, 3-seat room resizing, privacy, props, admin god-view, and DB persistence', async () => {
+  const app = await createAppServer({
+    port: 0,
+    host: '127.0.0.1',
+    dbPath: ':memory:',
+    botDelayMs: 15,
+    heartbeatIntervalMs: 0,
+  });
+
+  const base = `http://127.0.0.1:${app.port}`;
+
+  try {
+    // 1. Verify downloaded modern playing card assets are served cleanly
+    for (const [cardPath, mimeRe] of [
+      ['/assets/cards/SA.png', /image\/png/],
+      ['/assets/cards/H10.png', /image\/png/],
+      ['/assets/cards/BJ.png', /image\/png/],
+      ['/assets/cards/RJ.png', /image\/png/],
+      ['/assets/cards/BACK.svg', /image\/svg\+xml/],
+    ]) {
+      const res = await fetch(`${base}${cardPath}`);
+      assert.equal(res.status, 200, `Expected 200 for ${cardPath}`);
+      assert.match(res.headers.get('content-type') || '', mimeRe);
+      const buf = Buffer.from(await res.arrayBuffer());
+      assert.ok(buf.length > 4000, `Card asset too small: ${cardPath}`);
+    }
+
+    // 2. Public config includes doudizhu variant metadata
+    const cfg = await (await fetch(`${base}/api/public/config`)).json();
+    const ddzMeta = cfg.variants.find((v) => v.id === 'doudizhu');
+    assert.ok(ddzMeta);
+    assert.equal(ddzMeta.category, 'poker');
+    assert.equal(ddzMeta.tableLayout, 'doudizhu');
+    assert.equal(ddzMeta.playerCount, 3);
+    assert.equal(ddzMeta.cardCodes.length, 54);
+
+    // 3. Guest login + WS connect
+    const guest = await (
+      await fetch(`${base}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: '斗地主老王' }),
+      })
+    ).json();
+    const { ws } = await connectWs(app.port, guest.token);
+
+    // 4. Create 4-seat Mahjong room -> switch in waiting room to 3-seat Dou Dizhu -> seats resize cleanly
+    const createdMjP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE');
+    ws.send(JSON.stringify({ type: 'CREATE_ROOM', name: '切玩法测试房', rules: { variant: 'sichuan', totalRounds: 1 } }));
+    const createdMj = await createdMjP;
+    assert.equal(createdMj.room.seats.length, 4);
+    assert.equal(createdMj.room.maxPlayers, 4);
+
+    const switchedP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.rules.variant === 'doudizhu'
+    );
+    ws.send(
+      JSON.stringify({
+        type: 'UPDATE_RULES',
+        rules: { variant: 'doudizhu', totalRounds: 1, baseScore: 2, allowDouble: true },
+      })
+    );
+    const switched = await switchedP;
+    assert.equal(switched.room.seats.length, 3);
+    assert.equal(switched.room.maxPlayers, 3);
+    const roomCode = switched.room.code;
+
+    // Fill 2 bots -> room full at 3 seats
+    const filledP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.every(Boolean));
+    ws.send(JSON.stringify({ type: 'FILL_BOTS', level: 'normal' }));
+    const filled = await filledP;
+    assert.equal(filled.room.seats.length, 3);
+
+    // Start match -> enters BIDDING with seat 0 first
+    const startedP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.status === 'playing' && m.room.game?.phase === 'BIDDING'
+    );
+    ws.send(JSON.stringify({ type: 'START_MATCH' }));
+    const started = await startedP;
+    assert.equal(started.room.game.variantId, 'doudizhu');
+    assert.equal(started.room.game.players.length, 3);
+    assert.equal(started.room.game.players[0].hand.length, 17);
+    assert.equal(started.room.game.players[1].hand, null);
+    assert.equal(started.room.game.bottomCards, null);
+
+    // Admin god-view sees all 3 hands and 3 bottom cards
+    const adminLogin = await (
+      await fetch(`${base}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'admin123' }),
+      })
+    ).json();
+    const detail = await (
+      await fetch(`${base}/api/admin/rooms/${roomCode}`, {
+        headers: { Authorization: `Bearer ${adminLogin.token}` },
+      })
+    ).json();
+    assert.equal(detail.room.maxPlayers, 3);
+    assert.equal(detail.room.game.bottomCards.length, 3);
+    assert.equal(detail.room.game.players[1].hand.length, 17);
+    assert.equal(detail.room.game.players[2].hand.length, 17);
+
+    // Interactive props work in 3-seat room (seat 2 valid; seat 3 rejected)
+    const propOkP = waitForWsMessage(ws, (m) => m.type === 'PROP_THROWN' && m.event.targetSeat === 2);
+    ws.send(JSON.stringify({ type: 'THROW_PROP', targetSeat: 2, propId: 'bomb' }));
+    const propOk = await propOkP;
+    assert.equal(propOk.event.propId, 'bomb');
+
+    const propBadP = waitForWsMessage(ws, (m) => m.type === 'ACTION_ERROR');
+    ws.send(JSON.stringify({ type: 'THROW_PROP', targetSeat: 3, propId: 'flower' }));
+    await propBadP;
+
+    // Player (dealer seat 0) calls Landlord under default 'rob' mode -> bots rob/pass -> handle final rob-back if asked
+    assert.equal(started.room.game.bidMode, 'rob');
+    assert.equal(started.room.game.subPhase, 'CALL_LANDLORD');
+    const afterCallP = waitForWsMessage(
+      ws,
+      (m) =>
+        m.type === 'ROOM_STATE' &&
+        (m.room.game?.phase === 'DOUBLING' ||
+          (m.room.game?.phase === 'BIDDING' &&
+            m.room.game?.subPhase === 'ROB_LANDLORD' &&
+            m.room.game?.currentTurnSeat === 0))
+    );
+    ws.send(JSON.stringify({ type: 'GAME_ACTION', action: { type: 'CALL' } }));
+    let curState = await afterCallP;
+    if (curState.room.game.phase === 'BIDDING') {
+      // Bots robbed, so dealer gets one final rob-back -> rob back to become Landlord
+      const doublingP = waitForWsMessage(
+        ws,
+        (m) => m.type === 'ROOM_STATE' && m.room.game?.phase === 'DOUBLING'
+      );
+      ws.send(JSON.stringify({ type: 'GAME_ACTION', action: { type: 'ROB' } }));
+      curState = await doublingP;
+    }
+    assert.equal(curState.room.game.landlordSeat, 0);
+    assert.equal(curState.room.game.players[0].hand.length, 20);
+    assert.equal(curState.room.game.bottomCards.length, 3);
+
+    // Player chooses DOUBLE -> enters PLAYING -> enable trustee to finish round cleanly
+    const playingP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.game?.phase === 'PLAYING' && m.room.game?.currentTurnSeat === 0
+    );
+    ws.send(JSON.stringify({ type: 'GAME_ACTION', action: { type: 'DOUBLE' } }));
+    const playing = await playingP;
+    assert.ok(Array.isArray(playing.room.game.playHints) && playing.room.game.playHints.length > 0);
+
+    const finishedP = waitForWsMessage(
+      ws,
+      (m) => m.type === 'ROOM_STATE' && m.room.status === 'finished' && m.room.game?.phase === 'FINISHED',
+      12000
+    );
+    ws.send(JSON.stringify({ type: 'TOGGLE_TRUSTEE', trustee: true }));
+    const finished = await finishedP;
+    assert.equal(finished.room.game.settlement.deltas.length, 3);
+    assert.equal(
+      finished.room.game.settlement.deltas.reduce((a, b) => a + b, 0),
+      0
+    );
+
+    // Verify match history persisted in SQLite
+    const hist = await (
+      await fetch(`${base}/api/history`, {
+        headers: { Authorization: `Bearer ${guest.token}` },
+      })
+    ).json();
+    assert.equal(hist.matches.length, 1);
+    assert.equal(hist.matches[0].rules.variant, 'doudizhu');
+    assert.equal(hist.matches[0].players.length, 3);
+    assert.equal(hist.matches[0].rounds.length, 1);
+    assert.equal(hist.matches[0].rounds[0].summary.category, 'poker');
+
+    ws.close();
+  } finally {
+    await app.close();
+  }
+});
+
+test('New poker modes end-to-end: 4P Dou Dizhu, Texas Holdem (6P->2P resize), and Hupai via WS + Admin God-View + DB', async () => {
+  const app = await createAppServer({
+    port: 0,
+    host: '127.0.0.1',
+    dbPath: ':memory:',
+    botDelayMs: 15,
+    heartbeatIntervalMs: 0,
+  });
+
+  const base = `http://127.0.0.1:${app.port}`;
+
+  try {
+    const adminLogin = await (
+      await fetch(`${base}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'admin123' }),
+      })
+    ).json();
+
+    const guest = await (
+      await fetch(`${base}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: '棋牌大师' }),
+      })
+    ).json();
+    const { ws } = await connectWs(app.port, guest.token);
+
+    // ---- 1. 四人斗地主 (doudizhu4, 4 seats, 108 unique cards) ----
+    const c1P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.rules.variant === 'doudizhu4');
+    ws.send(JSON.stringify({ type: 'CREATE_ROOM', name: '四人斗地主房', rules: { variant: 'doudizhu4', totalRounds: 1 } }));
+    const c1 = await c1P;
+    assert.equal(c1.room.seats.length, 4);
+
+    const fill1P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.every(Boolean));
+    ws.send(JSON.stringify({ type: 'FILL_BOTS', level: 'normal' }));
+    await fill1P;
+
+    const start1P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'playing' && m.room.game?.variantId === 'doudizhu4');
+    ws.send(JSON.stringify({ type: 'START_MATCH' }));
+    const start1 = await start1P;
+    assert.equal(start1.room.game.players[0].hand.length, 25);
+    assert.equal(start1.room.game.bottomCardCount, 8);
+    assert.equal(start1.room.game.bottomCards, null);
+
+    const adm1 = await (await fetch(`${base}/api/admin/rooms/${c1.room.code}`, { headers: { Authorization: `Bearer ${adminLogin.token}` } })).json();
+    assert.equal(adm1.room.game.bottomCards.length, 8);
+
+    const fin1P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'finished', 15000);
+    ws.send(JSON.stringify({ type: 'TOGGLE_TRUSTEE', trustee: true }));
+    const fin1 = await fin1P;
+    assert.equal(fin1.room.game.settlement.deltas.length, 4);
+    assert.equal(fin1.room.game.settlement.deltas.reduce((a, b) => a + b, 0), 0);
+
+    const left1P = waitForWsMessage(ws, (m) => m.type === 'LEFT_ROOM');
+    ws.send(JSON.stringify({ type: 'LEAVE_ROOM' }));
+    await left1P;
+
+    // ---- 2. 德州扑克 (texasholdem, dynamic 6 -> 4 seats, privacy + god-view + finish) ----
+    const c2P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.rules.variant === 'texasholdem');
+    ws.send(JSON.stringify({ type: 'CREATE_ROOM', name: '德州六人桌', rules: { variant: 'texasholdem', seatCount: 6, smallBlind: 5, totalRounds: 1 } }));
+    const c2 = await c2P;
+    assert.equal(c2.room.seats.length, 6);
+    assert.equal(c2.room.maxPlayers, 6);
+
+    // 切到 4 人桌验证动态缩容
+    const resize2P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.length === 4);
+    ws.send(JSON.stringify({ type: 'UPDATE_RULES', rules: { variant: 'texasholdem', seatCount: 4, smallBlind: 5, totalRounds: 1 } }));
+    await resize2P;
+
+    const fill2P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.every(Boolean));
+    ws.send(JSON.stringify({ type: 'FILL_BOTS', level: 'normal' }));
+    await fill2P;
+
+    const start2P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'playing' && m.room.game?.variantId === 'texasholdem');
+    ws.send(JSON.stringify({ type: 'START_MATCH' }));
+    const start2 = await start2P;
+    assert.equal(start2.room.game.players.length, 4);
+    assert.equal(start2.room.game.players[0].hand.length, 2);
+    assert.equal(start2.room.game.players[1].hand, null);
+
+    const adm2 = await (await fetch(`${base}/api/admin/rooms/${c2.room.code}`, { headers: { Authorization: `Bearer ${adminLogin.token}` } })).json();
+    assert.equal(adm2.room.game.players[1].hand.length, 2);
+
+    const fin2P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'finished', 15000);
+    ws.send(JSON.stringify({ type: 'TOGGLE_TRUSTEE', trustee: true }));
+    const fin2 = await fin2P;
+    assert.equal(fin2.room.game.settlement.deltas.length, 4);
+    assert.equal(fin2.room.game.settlement.deltas.reduce((a, b) => a + b, 0), 0);
+
+    const left2P = waitForWsMessage(ws, (m) => m.type === 'LEFT_ROOM');
+    ws.send(JSON.stringify({ type: 'LEAVE_ROOM' }));
+    await left2P;
+
+    // ---- 3. 唬牌 (hupai, 5 seats, privacy + play + finish) ----
+    const c3P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.rules.variant === 'hupai');
+    ws.send(JSON.stringify({ type: 'CREATE_ROOM', name: '五人唬牌房', rules: { variant: 'hupai', seatCount: 5, totalRounds: 1 } }));
+    const c3 = await c3P;
+    assert.equal(c3.room.seats.length, 5);
+
+    const fill3P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.every(Boolean));
+    ws.send(JSON.stringify({ type: 'FILL_BOTS', level: 'normal' }));
+    await fill3P;
+
+    const start3P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'playing' && m.room.game?.variantId === 'hupai');
+    ws.send(JSON.stringify({ type: 'START_MATCH' }));
+    const start3 = await start3P;
+    assert.equal(start3.room.game.players.length, 5);
+    assert.equal(start3.room.game.subPhase, 'LEAD');
+    assert.equal(start3.room.game.currentTurnSeat, 0);
+    assert.equal(start3.room.game.players[1].hand, null);
+
+    // Seat 0 手动领出 1 张牌声称 A，再开启托管打完本局
+    const afterLeadP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.game?.pileCount >= 1);
+    ws.send(JSON.stringify({ type: 'GAME_ACTION', action: { type: 'PLAY', cards: [start3.room.game.players[0].hand[0]], declaredRank: 'A' } }));
+    const afterLead = await afterLeadP;
+    assert.equal(afterLead.room.game.pileCards, null);
+
+    const fin3P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'finished', 15000);
+    ws.send(JSON.stringify({ type: 'TOGGLE_TRUSTEE', trustee: true }));
+    const fin3 = await fin3P;
+    assert.equal(fin3.room.game.settlement.deltas.length, 5);
+    assert.equal(fin3.room.game.settlement.deltas.reduce((a, b) => a + b, 0), 0);
+
+    // ---- 4. 四人单副牌找朋友斗地主 (doudizhu4_ally, 54 cards, 12+6, CALL_ALLY phase) ----
+    const left3P = waitForWsMessage(ws, (m) => m.type === 'LEFT_ROOM');
+    ws.send(JSON.stringify({ type: 'LEAVE_ROOM' }));
+    await left3P;
+
+    const c4P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.rules.variant === 'doudizhu4_ally');
+    ws.send(JSON.stringify({ type: 'CREATE_ROOM', name: '找朋友斗地主房', rules: { variant: 'doudizhu4_ally', bidMode: 'score', totalRounds: 1 } }));
+    const c4 = await c4P;
+    assert.equal(c4.room.seats.length, 4);
+
+    const fill4P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.seats.every(Boolean));
+    ws.send(JSON.stringify({ type: 'FILL_BOTS', level: 'normal' }));
+    await fill4P;
+
+    const start4P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'playing' && m.room.game?.variantId === 'doudizhu4_ally');
+    ws.send(JSON.stringify({ type: 'START_MATCH' }));
+    const start4 = await start4P;
+    assert.equal(start4.room.game.players[0].hand.length, 12);
+    assert.equal(start4.room.game.bottomCardCount, 6);
+
+    // Seat 0 叫 3 分当选地主 -> 进入 CALL_ALLY，收到推荐盟友牌列表
+    const callAllyP = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.game?.phase === 'CALL_ALLY');
+    ws.send(JSON.stringify({ type: 'GAME_ACTION', action: { type: 'BID', score: 3 } }));
+    const callAllyState = await callAllyP;
+    assert.equal(callAllyState.room.game.players[0].hand.length, 18);
+    assert.ok(callAllyState.room.game.allyRecommendations.length > 0);
+
+    // 喊第一张推荐牌找队友 -> 进入 PLAYING，且地主视角看不到 allySeat（隐私保护），管理员看得到
+    const recCard = callAllyState.room.game.allyRecommendations[0];
+    const playing4P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.game?.phase === 'PLAYING');
+    ws.send(JSON.stringify({ type: 'GAME_ACTION', action: { type: 'CALL_ALLY', card: recCard } }));
+    const playing4 = await playing4P;
+    assert.equal(playing4.room.game.allyCard, recCard);
+    assert.equal(playing4.room.game.allySeat, null);
+
+    const adm4 = await (await fetch(`${base}/api/admin/rooms/${c4.room.code}`, { headers: { Authorization: `Bearer ${adminLogin.token}` } })).json();
+    assert.equal(adm4.room.game.allyCard, recCard);
+    assert.ok(Number.isInteger(adm4.room.game.allySeat) && adm4.room.game.allySeat !== 0);
+
+    const fin4P = waitForWsMessage(ws, (m) => m.type === 'ROOM_STATE' && m.room.status === 'finished', 15000);
+    ws.send(JSON.stringify({ type: 'TOGGLE_TRUSTEE', trustee: true }));
+    const fin4 = await fin4P;
+    assert.equal(fin4.room.game.settlement.deltas.length, 4);
+    assert.equal(fin4.room.game.settlement.deltas.reduce((a, b) => a + b, 0), 0);
+
+    // 验证 4 场对局均成功入库
+    const hist = await (
+      await fetch(`${base}/api/history`, { headers: { Authorization: `Bearer ${guest.token}` } })
+    ).json();
+    assert.equal(hist.matches.length, 4);
+    const variantsPlayed = new Set(hist.matches.map((m) => m.rules.variant));
+    assert.ok(variantsPlayed.has('doudizhu4'));
+    assert.ok(variantsPlayed.has('doudizhu4_ally'));
+    assert.ok(variantsPlayed.has('texasholdem'));
+    assert.ok(variantsPlayed.has('hupai'));
+
+    ws.close();
+  } finally {
+    await app.close();
+  }
+});

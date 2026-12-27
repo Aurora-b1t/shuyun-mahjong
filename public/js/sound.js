@@ -416,6 +416,70 @@ class SoundEffects {
     this._tone(2093, 0.22, 'sine', 0.06, 0.11);
   }
 
+  playCardPlay(count = 1) {
+    const key = count >= 4 ? 'discardAlt' : 'draw';
+    if (this._playBuffer(key, { volume: 0.65, rate: count >= 4 ? 0.96 : 1.05, jitter: 0.06 })) {
+      return;
+    }
+    this._feltSlide({ volume: 0.22 });
+  }
+
+  playCardPass() {
+    if (this._playBuffer('select', { volume: 0.32, rate: 0.86, jitter: 0.04 })) return;
+    this._tone(260, 0.06, 'sine', 0.06, 0);
+  }
+
+  playCardBid(score = 1) {
+    const base = 440 + score * 90;
+    this._tone(base, 0.11, 'triangle', 0.11, 0);
+    this._tone(base * 1.25, 0.15, 'sine', 0.09, 0.055);
+  }
+
+  playCardBomb() {
+    this.playPropImpact('bomb');
+    this._tone(120, 0.28, 'sawtooth', 0.12, 0);
+    this._tone(523.25, 0.18, 'triangle', 0.11, 0.09);
+    this._tone(783.99, 0.24, 'triangle', 0.12, 0.16);
+  }
+
+  playCardRocket() {
+    this.playPropImpact('bomb');
+    const notes = [392, 523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      this._tone(f, 0.22, 'triangle', 0.13, i * 0.055);
+    });
+  }
+
+  playChipBet(isBig = false) {
+    this._ceramicClack({ pitch: isBig ? 1.35 : 1.55, volume: 0.16, delay: 0 });
+    this._ceramicClack({ pitch: isBig ? 1.5 : 1.75, volume: 0.13, delay: 0.048 });
+    if (isBig) {
+      this._ceramicClack({ pitch: 1.68, volume: 0.11, delay: 0.095 });
+    }
+  }
+
+  playCardFold() {
+    this._feltSlide({ volume: 0.16 });
+    this._tone(210, 0.07, 'sine', 0.05, 0.02);
+  }
+
+  playBluffChallenge() {
+    this._tone(587.33, 0.09, 'triangle', 0.12, 0);
+    this._tone(783.99, 0.12, 'triangle', 0.12, 0.065);
+    this._tone(1046.5, 0.16, 'sine', 0.1, 0.13);
+  }
+
+  playBluffCaught() {
+    this._tone(523.25, 0.12, 'triangle', 0.12, 0);
+    this._tone(659.25, 0.12, 'triangle', 0.12, 0.07);
+    this._tone(1046.5, 0.22, 'triangle', 0.14, 0.14);
+  }
+
+  playBluffSafe() {
+    this._tone(330, 0.11, 'triangle', 0.11, 0);
+    this._tone(246.94, 0.18, 'triangle', 0.11, 0.09);
+  }
+
   playPropThrow() {
     if (this.muted) return;
     const status = this._playPropBuffer('propThrow', {

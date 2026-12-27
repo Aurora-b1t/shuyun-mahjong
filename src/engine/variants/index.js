@@ -1,19 +1,28 @@
 /**
- * 麻将玩法注册表。
+ * 棋牌玩法注册表（支持麻将、扑克等多种棋牌品类与 2~6 人动态座位数）。
  *
  * 新增一种玩法的步骤：
- *   1. 在 src/engine/variants/<id>/ 下实现 Round 状态机（满足下方 MahjongRound 接口）、
- *      算番和人机逻辑；可复用 tiles.js（含字牌/花牌）与 hand.js（含癞子判胡、七对、十三幺）。
- *   2. 在 <id>/index.js 导出一个 MahjongVariant 对象（id、名称、ruleFields、createRound、runAutoStep）。
- *   3. 在本文件底部 registerVariant(...) 注册。
+ *   1. 在 src/engine/variants/<id>/ 下实现 Round 状态机（满足下方 GameRound 接口）、
+ *      规则判定与人机逻辑：
+ *        - 麻将类可复用 tiles.js（含字牌/花牌）与 hand.js（含癞子判胡、七对、十三幺）；
+ *        - 扑克/纸牌类可复用 cards.js（标准 54/52/48/108 张牌库、洗牌与自定义排序）。
+ *   2. 在 <id>/index.js 导出一个 GameVariant 对象（id、名称、category、tableLayout、playerCount、
+ *      ruleFields、createRound、runAutoStep）。
+ *   3. 在本文件底部 registerVariant(...) 注册；若需要新牌桌 UI，在 public/js/tableRenderers/ 注册渲染器。
  * 房间、数据库、建房表单、规则摘要会自动识别新玩法。
  */
 import { defaultsFromSchema, sanitizeBySchema, validateSchema } from '../ruleSchema.js';
 import { tileKindsOfSet } from '../tiles.js';
+import { cardCodesOfDeck } from '../cards.js';
 import sichuanVariant from './sichuan/index.js';
 import wuhanVariant from './wuhan/index.js';
 import guaiVariant from './guai/index.js';
 import skillVariant from './skill/index.js';
+import doudizhuVariant from './doudizhu/index.js';
+import doudizhu4Variant from './doudizhu4/index.js';
+import doudizhu4AllyVariant from './doudizhu4_ally/index.js';
+import texasholdemVariant from './texasholdem/index.js';
+import hupaiVariant from './hupai/index.js';
 
 /**
  * 房间层（roomManager）依赖的单局对象接口。
@@ -32,16 +41,19 @@ import skillVariant from './skill/index.js';
  */
 
 /**
- * @typedef {Object} MahjongVariant
+ * @typedef {Object} GameVariant
  * @property {string} id                唯一 ID，会写入 rules.variant 并存库
- * @property {string} name              显示名，例如「四川麻将」
- * @property {string} [subtitle]        副标题，例如「血战到底」
+ * @property {string} name              显示名，例如「四川麻将」「经典斗地主」
+ * @property {string} [subtitle]        副标题，例如「血战到底」「三人牌局」
  * @property {string} [description]     一句话介绍
- * @property {number} playerCount       座位数（目前房间层只支持 4）
- * @property {Object} tileSet           牌组描述，见 tiles.js TILE_SETS
+ * @property {'mahjong'|'poker'|'board'} [category] 玩法品类（默认 'mahjong'）
+ * @property {string} [tableLayout]     前端牌桌渲染器键（默认与 category 一致，例如 'mahjong' | 'doudizhu'）
+ * @property {number} [playerCount]     座位数（支持 2~6，默认 4）
+ * @property {Object} [tileSet]         麻将牌组描述，见 tiles.js TILE_SETS
+ * @property {Object} [cardDeck]        扑克牌库描述，见 cards.js CARD_DECKS
  * @property {import('../ruleSchema.js').RuleField[]} ruleFields  玩法专属可配置规则
  * @property {(rules: Object) => Object} [normalizeRules]         schema 校验后的跨字段修正（可选）
- * @property {{ matchStart?: string }} [texts]                    房间提示文案（可选）
+ * @property {{ matchStart?: string, roundStartRole?: string, roomDefaultSuffix?: string }} [texts] 房间提示文案（可选）
  * @property {(opts: {rules: Object, dealerSeat: number, roundNumber: number, deck?: string[]}) => MahjongRound} createRound
  * @property {(round: MahjongRound, seats: number[], levelOf: (seat: number) => string) => boolean} runAutoStep
  *           人机 / 托管 / 超时自动操作，返回是否改变了牌局
@@ -104,11 +116,21 @@ export function registerVariant(variant) {
       throw new Error(`${variant.id}: 规则字段 ${f.key} 与通用规则冲突`);
     }
   }
-  if ((variant.playerCount ?? 4) !== 4) {
-    // 房间层目前固定 4 个座位；三人/二人玩法需要先改造 roomManager
-    throw new Error(`${variant.id}: 暂不支持 ${variant.playerCount} 人玩法`);
+  const playerCount = variant.playerCount ?? 4;
+  if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 6) {
+    throw new Error(`${variant.id}: 不支持的座位数 ${playerCount}（需为 2~6）`);
   }
-  registry.set(variant.id, Object.freeze({ playerCount: 4, ...variant }));
+  const category = variant.category || 'mahjong';
+  const tableLayout = variant.tableLayout || category;
+  registry.set(
+    variant.id,
+    Object.freeze({
+      playerCount,
+      category,
+      tableLayout,
+      ...variant,
+    })
+  );
 }
 
 export function getVariant(id) {
@@ -124,6 +146,19 @@ export function resolveVariant(id) {
   return registry.get(id) || registry.get(DEFAULT_VARIANT_ID);
 }
 
+/** 根据玩法与房间规则解析实际座位数（支持可配人数的德州扑克、唬牌等） */
+export function resolveSeatCount(variantOrId, rules = {}) {
+  const variant =
+    typeof variantOrId === 'string' || !variantOrId
+      ? resolveVariant(variantOrId)
+      : variantOrId;
+  if (typeof variant.getPlayerCount === 'function') {
+    const n = Math.floor(Number(variant.getPlayerCount(rules || {})));
+    if (Number.isInteger(n) && n >= 2 && n <= 6) return n;
+  }
+  return variant.playerCount || 4;
+}
+
 export function listVariants() {
   return [...registry.values()];
 }
@@ -135,8 +170,13 @@ export function toPublicVariant(variant) {
     name: variant.name,
     subtitle: variant.subtitle || '',
     description: variant.description || '',
+    category: variant.category || 'mahjong',
+    tableLayout: variant.tableLayout || variant.category || 'mahjong',
     playerCount: variant.playerCount,
-    tileKinds: tileKindsOfSet(variant.tileSet),
+    configurableSeats: typeof variant.getPlayerCount === 'function',
+    roomDefaultSuffix: variant.texts?.roomDefaultSuffix || '',
+    tileKinds: variant.tileSet ? tileKindsOfSet(variant.tileSet) : null,
+    cardCodes: variant.cardDeck ? cardCodesOfDeck(variant.cardDeck) : null,
     ruleFields: variant.ruleFields,
     defaultRules: getDefaultRules(variant.id),
   };
@@ -199,3 +239,8 @@ registerVariant(sichuanVariant);
 registerVariant(wuhanVariant);
 registerVariant(guaiVariant);
 registerVariant(skillVariant);
+registerVariant(doudizhuVariant);
+registerVariant(doudizhu4Variant);
+registerVariant(doudizhu4AllyVariant);
+registerVariant(texasholdemVariant);
+registerVariant(hupaiVariant);

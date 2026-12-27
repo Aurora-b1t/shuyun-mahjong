@@ -1146,6 +1146,50 @@ export class SichuanMahjongRound {
     this._onTurnDraw(nextSeat, tile);
   }
 
+  _buildNonWinnerStatus(seat) {
+    const p = this.players[seat];
+    if (!p || p.hasWon) return null;
+    const isHuaZhu =
+      (p.voidSuit && p.hand.some((t) => tileSuit(t) === p.voidSuit)) ||
+      (p.voidSuit && p.melds.some((m) => tileSuit(m.tile) === p.voidSuit));
+
+    let waits = [];
+    if (!isHuaZhu && p.hand.length + p.melds.length * 3 === 13) {
+      waits = getTingOptions(
+        p.hand,
+        p.melds,
+        p.voidSuit,
+        this._visibleCountsForSeat(seat),
+        this._rulesForSeat(seat),
+        this._huExtraContext(seat)
+      );
+    }
+    const isTing = !isHuaZhu && waits.length > 0;
+    const maxTingScore = isTing ? Math.max(...waits.map((w) => w.score)) : 0;
+    const maxTingFan = isTing ? Math.max(...waits.map((w) => w.fan)) : 0;
+    return { isHuaZhu, isTing, waits, maxTingScore, maxTingFan };
+  }
+
+  _formatPlayerHandType(p, status) {
+    if (p.hasWon && p.winInfo) {
+      const method = p.winInfo.isZimo ? '自摸' : p.winInfo.isQiangGang ? '抢杠胡' : '接炮';
+      const pats = (p.winInfo.patterns || []).map((x) => x.name).join(' + ') || '平胡';
+      return `${p.winOrder}胡·${method} ${p.winInfo.fan}番（${pats}）`;
+    }
+    if (status?.isHuaZhu) {
+      return `花猪（余缺${SUIT_NAMES[p.voidSuit] || ''}）`;
+    }
+    if (status?.isTing && status.waits.length > 0) {
+      const sortedWaits = [...status.waits].sort((a, b) => (b.fan || 0) - (a.fan || 0));
+      const bestWait = sortedWaits[0];
+      const waitLabels = status.waits.slice(0, 6).map((w) => tileLabel(w.tile)).join('/');
+      const waitStr = status.waits.length > 6 ? `${waitLabels}等${status.waits.length}张` : waitLabels;
+      const bestPats = (bestWait.patterns || []).map((x) => x.name).join('+');
+      return `听牌（听 ${waitStr} · 最高${status.maxTingFan}番${bestPats ? `·${bestPats}` : ''}）`;
+    }
+    return '未听牌';
+  }
+
   _finishRound(endReason) {
     this.endReason = endReason;
     this.phase = 'FINISHED';
@@ -1155,31 +1199,11 @@ export class SichuanMahjongRound {
     const huaZhuList = [];
     const chaJiaoList = [];
     const tuiShuiList = [];
+    const seatStatus = {};
 
     if (endReason === 'wall_empty' && this.activeSeats.length >= 2) {
-      const seatStatus = {};
       for (const s of this.activeSeats) {
-        const p = this.players[s];
-        const isHuaZhu =
-          (p.voidSuit && p.hand.some((t) => tileSuit(t) === p.voidSuit)) ||
-          (p.voidSuit && p.melds.some((m) => tileSuit(m.tile) === p.voidSuit));
-
-        let waits = [];
-        if (!isHuaZhu) {
-          waits = getTingOptions(
-            p.hand,
-            p.melds,
-            p.voidSuit,
-            this._visibleCountsForSeat(s),
-            this._rulesForSeat(s),
-            this._huExtraContext(s)
-          );
-        }
-        const isTing = !isHuaZhu && waits.length > 0;
-        const maxTingScore = isTing ? Math.max(...waits.map((w) => w.score)) : 0;
-        const maxTingFan = isTing ? Math.max(...waits.map((w) => w.fan)) : 0;
-
-        seatStatus[s] = { isHuaZhu, isTing, waits, maxTingScore, maxTingFan };
+        seatStatus[s] = this._buildNonWinnerStatus(s);
       }
 
       // 1. 查花猪
@@ -1243,26 +1267,47 @@ export class SichuanMahjongRound {
       this.nextDealerSeat = (this.dealerSeat + 1) % 4;
     }
 
+    // 补全未纳入查叫集合的未胡玩家牌型状态（例如三家胡牌后的最后一家）
+    for (const p of this.players) {
+      if (!p.hasWon && !seatStatus[p.seat]) {
+        seatStatus[p.seat] = this._buildNonWinnerStatus(p.seat);
+      }
+    }
+
     this.settlement = {
+      variantId: this.variantId,
+      category: 'mahjong',
       roundNumber: this.roundNumber,
       dealerSeat: this.dealerSeat,
       nextDealerSeat: this.nextDealerSeat,
+      remainingWall: this.remainingWall,
       endReason,
       deltas: [...this.roundDeltas],
       gangLedger: this.gangLedger.map((g) => ({ ...g })),
       huaZhuList,
       chaJiaoList,
       tuiShuiList,
-      players: this.players.map((p) => ({
-        seat: p.seat,
-        voidSuit: p.voidSuit,
-        hasWon: p.hasWon,
-        winOrder: p.winOrder,
-        winInfo: p.winInfo,
-        hand: sortHand(p.hand, p.voidSuit),
-        melds: [...p.melds],
-        delta: this.roundDeltas[p.seat],
-      })),
+      players: this.players.map((p) => {
+        const st = seatStatus[p.seat] || null;
+        return {
+          seat: p.seat,
+          voidSuit: p.voidSuit,
+          hasWon: p.hasWon,
+          winOrder: p.winOrder,
+          winInfo: p.winInfo,
+          hand: sortHand(p.hand, p.voidSuit),
+          melds: [...p.melds],
+          handType: this._formatPlayerHandType(p, st),
+          isHuaZhu: Boolean(st?.isHuaZhu),
+          isTing: Boolean(st?.isTing),
+          tingWaits: (st?.waits || []).map((w) => ({
+            tile: w.tile,
+            fan: w.fan,
+            patterns: (w.patterns || []).map((x) => x.name),
+          })),
+          delta: this.roundDeltas[p.seat],
+        };
+      }),
     };
 
     this._addEvent({
@@ -1283,9 +1328,12 @@ export class SichuanMahjongRound {
     }
 
     this.settlement = {
+      variantId: this.variantId,
+      category: 'mahjong',
       roundNumber: this.roundNumber,
       dealerSeat: this.dealerSeat,
       nextDealerSeat: this.dealerSeat,
+      remainingWall: this.remainingWall,
       endReason,
       aborted: true,
       deltas: [0, 0, 0, 0],
@@ -1301,6 +1349,10 @@ export class SichuanMahjongRound {
         winInfo: p.winInfo,
         hand: sortHand(p.hand, p.voidSuit),
         melds: [...p.melds],
+        handType: p.hasWon ? this._formatPlayerHandType(p, null) : '提前结束',
+        isHuaZhu: false,
+        isTing: false,
+        tingWaits: [],
         delta: 0,
       })),
     };
@@ -1311,6 +1363,25 @@ export class SichuanMahjongRound {
       deltas: [0, 0, 0, 0],
     });
     return this.settlement;
+  }
+
+  /** 供后台持久化对局记录使用的完整快照 */
+  getRecordSummary() {
+    const base = this.settlement || {};
+    return {
+      ...base,
+      variantId: this.variantId,
+      category: 'mahjong',
+      remainingWall: this.remainingWall,
+      players: (base.players || []).map((sp) => {
+        const p = this.players[sp.seat];
+        return {
+          ...sp,
+          discards: [...(p?.discards || [])],
+          discardCount: p?.discards?.length || 0,
+        };
+      }),
+    };
   }
 
   // ---- View Serializers ----

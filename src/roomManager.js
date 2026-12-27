@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   sanitizeRules as sanitizeVariantRules,
   resolveVariant,
+  resolveSeatCount,
   createRoundForRules,
 } from './engine/variants/index.js';
 import { getUserByToken, pickAvatarColor, sanitizeUser } from './auth.js';
@@ -141,6 +142,7 @@ export class RoomManager {
       hostUserId: room.hostUserId,
       status: room.status,
       rules: room.rules,
+      maxPlayers: room.seats.length,
       currentRound: room.currentRound,
       totalRounds: room.rules.totalRounds,
       dealerSeat: room.dealerSeat,
@@ -194,6 +196,7 @@ export class RoomManager {
         name: room.name,
         status: room.status,
         playerCount,
+        maxPlayers: room.seats.length,
         botCount,
         humanCount: playerCount - botCount,
         currentRound: room.currentRound,
@@ -215,6 +218,7 @@ export class RoomManager {
       name: room.name,
       status: room.status,
       playerCount: room.seats.filter(Boolean).length,
+      maxPlayers: room.seats.length,
       rules: room.rules,
       seats: room.seats.map((s, idx) =>
         s
@@ -240,6 +244,7 @@ export class RoomManager {
         name: room.name,
         status: room.status,
         playerCount: seats.length,
+        maxPlayers: room.seats.length,
         humanCount: seats.length - botCount,
         botCount,
         currentRound: room.currentRound,
@@ -278,6 +283,7 @@ export class RoomManager {
       hostUserId: room.hostUserId,
       status: room.status,
       rules: room.rules,
+      maxPlayers: room.seats.length,
       currentRound: room.currentRound,
       totalRounds: room.rules.totalRounds,
       dealerSeat: room.dealerSeat,
@@ -544,7 +550,10 @@ export class RoomManager {
 
     const code = this._generateRoomCode();
     const rules = sanitizeRules(options.rules, settings.default_rules || {});
-    const cleanName = String(options.name || `${user.nickname}的麻将馆`).trim().slice(0, 28) || '川麻茶馆';
+    const variant = resolveVariant(rules.variant);
+    const seatCount = resolveSeatCount(variant, rules);
+    const defaultSuffix = variant.texts?.roomDefaultSuffix || (variant.category === 'poker' ? '的棋牌桌' : '的麻将馆');
+    const cleanName = String(options.name || `${user.nickname}${defaultSuffix}`).trim().slice(0, 28) || '蜀韵棋牌室';
 
     const room = {
       code,
@@ -552,7 +561,7 @@ export class RoomManager {
       hostUserId: options.adminCreated ? null : user.id,
       rules,
       status: 'waiting',
-      seats: [null, null, null, null],
+      seats: Array(seatCount).fill(null),
       currentRound: 0,
       dealerSeat: 0,
       round: null,
@@ -596,7 +605,7 @@ export class RoomManager {
 
     if (options.fillBots) {
       const level = ['easy', 'normal', 'hard'].includes(options.botLevel) ? options.botLevel : 'normal';
-      for (let s = 0; s < 4; s += 1) {
+      for (let s = 0; s < room.seats.length; s += 1) {
         if (!room.seats[s]) this._seatBot(room, s, level);
       }
     }
@@ -792,7 +801,7 @@ export class RoomManager {
     }
 
     let targetSeat = seatIdx === null || seatIdx === undefined ? room.seats.findIndex((s) => s === null) : Number(seatIdx);
-    if (targetSeat < 0 || targetSeat > 3 || room.seats[targetSeat] !== null) {
+    if (!Number.isInteger(targetSeat) || targetSeat < 0 || targetSeat >= room.seats.length || room.seats[targetSeat] !== null) {
       return { ok: false, error: '该座位不可用' };
     }
 
@@ -814,7 +823,7 @@ export class RoomManager {
       return { ok: false, error: '对局进行中无法移除人机' };
     }
     const idx = Number(seatIdx);
-    if (idx < 0 || idx > 3 || !room.seats[idx] || !room.seats[idx].isBot) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= room.seats.length || !room.seats[idx] || !room.seats[idx].isBot) {
       return { ok: false, error: '该座位不是人机' };
     }
 
@@ -837,7 +846,7 @@ export class RoomManager {
     }
 
     let added = 0;
-    for (let s = 0; s < 4; s += 1) {
+    for (let s = 0; s < room.seats.length; s += 1) {
       if (!room.seats[s]) {
         this._seatBot(room, s, level);
         added += 1;
@@ -900,7 +909,46 @@ export class RoomManager {
     if (room.status !== 'waiting') {
       return { ok: false, error: '仅在等待阶段可修改规则' };
     }
-    room.rules = sanitizeRules(newRules, room.rules);
+    const sanitized = sanitizeRules(newRules, room.rules);
+    const nextVariant = resolveVariant(sanitized.variant);
+    const nextCount = resolveSeatCount(nextVariant, sanitized);
+    if (nextCount !== room.seats.length) {
+      const humans = room.seats.filter((s) => s && !s.isBot);
+      if (humans.length > nextCount) {
+        return {
+          ok: false,
+          error: `当前房内真人玩家（${humans.length}人）超过${nextVariant.name}上限（${nextCount}人），请先调整座位`,
+        };
+      }
+      const nextSeats = Array(nextCount).fill(null);
+      const bots = room.seats.filter((s) => s && s.isBot);
+      for (const h of humans) {
+        if (h.seat < nextCount && !nextSeats[h.seat]) {
+          nextSeats[h.seat] = h;
+        }
+      }
+      for (const h of humans) {
+        if (!nextSeats.includes(h)) {
+          const empty = nextSeats.indexOf(null);
+          h.seat = empty;
+          nextSeats[empty] = h;
+        }
+      }
+      for (const b of bots) {
+        if (b.seat < nextCount && !nextSeats[b.seat]) {
+          nextSeats[b.seat] = b;
+        } else {
+          const empty = nextSeats.indexOf(null);
+          if (empty !== -1) {
+            b.seat = empty;
+            nextSeats[empty] = b;
+          }
+        }
+      }
+      room.seats = nextSeats;
+      room.dealerSeat = 0;
+    }
+    room.rules = sanitized;
     this._addSystemChat(room, '房主更新了牌局规则');
     this._broadcastRoomState(room);
     this._broadcastLobby();
@@ -922,7 +970,7 @@ export class RoomManager {
       return { ok: false, error: '当前房间已开局' };
     }
     if (room.seats.some((s) => s === null)) {
-      return { ok: false, error: '需要凑齐 4 人（或补齐人机）才能开局' };
+      return { ok: false, error: `需要凑齐 ${room.seats.length} 人（或补齐人机）才能开局` };
     }
     const unready = room.seats.filter(
       (s) => s && !s.isBot && s.userId !== room.hostUserId && !s.ready
@@ -1037,14 +1085,20 @@ export class RoomManager {
       if (s) s.readyNext = s.isBot;
     }
 
+    const seatCount = room.seats.length;
+    room.dealerSeat = ((Number(room.dealerSeat) || 0) % seatCount + seatCount) % seatCount;
+
     room.round = createRoundForRules(room.rules, {
       dealerSeat: room.dealerSeat,
       roundNumber: room.currentRound,
     });
+    room.roundStartedAt = Date.now();
 
+    const variant = resolveVariant(room.rules.variant);
+    const roleLbl = variant.texts?.roundStartRole || '庄家';
     this._addSystemChat(
       room,
-      `第 ${room.currentRound}/${room.rules.totalRounds} 局开始（庄家：${room.seats[room.dealerSeat].nickname}）`
+      `第 ${room.currentRound}/${room.rules.totalRounds} 局开始（${roleLbl}：${room.seats[room.dealerSeat].nickname}）`
     );
     this._scheduleNextActions(room);
     this._broadcastRoomState(room);
@@ -1136,7 +1190,7 @@ export class RoomManager {
     }
 
     const targetIdx = Number(targetSeat);
-    if (!Number.isInteger(targetIdx) || targetIdx < 0 || targetIdx > 3 || !room.seats[targetIdx]) {
+    if (!Number.isInteger(targetIdx) || targetIdx < 0 || targetIdx >= room.seats.length || !room.seats[targetIdx]) {
       return { ok: false, error: '目标座位不存在' };
     }
     if (targetIdx === fromSeatObj.seat) {
@@ -1190,11 +1244,11 @@ export class RoomManager {
       this._clearEndVote(room);
     }
 
-    for (let s = 0; s < 4; s += 1) {
+    for (let s = 0; s < room.seats.length; s += 1) {
       const seat = room.seats[s];
       const p = settlement.players[s];
       const delta = settlement.deltas[s] || 0;
-      if (!seat) continue;
+      if (!seat || !p) continue;
 
       seat.totalScore += delta;
       if (p.hasWon) seat.wins += 1;
@@ -1218,14 +1272,36 @@ export class RoomManager {
     }
 
     if (room.matchId) {
+      const variant = resolveVariant(room.rules.variant);
+      const baseRecord =
+        typeof room.round.getRecordSummary === 'function'
+          ? room.round.getRecordSummary()
+          : { ...settlement };
       this.db.addMatchRound({
         matchId: room.matchId,
         roundNumber: room.currentRound,
         dealerSeat: room.dealerSeat,
         endReason: settlement.endReason,
         summary: {
-          ...settlement,
+          ...baseRecord,
+          variantId: baseRecord.variantId || variant.id,
+          variantName: variant.name,
+          category: baseRecord.category || variant.category || 'mahjong',
+          dealerSeat: baseRecord.dealerSeat ?? room.dealerSeat,
+          durationMs: room.roundStartedAt ? Math.max(0, Date.now() - room.roundStartedAt) : null,
+          rulesSnapshot: { ...room.rules },
           nicknames: room.seats.map((s) => (s ? s.nickname : '')),
+          seatProfiles: room.seats.map((s) =>
+            s
+              ? {
+                  seat: s.seat,
+                  nickname: s.nickname,
+                  username: s.username,
+                  isBot: Boolean(s.isBot),
+                  botLevel: s.botLevel || null,
+                }
+              : null
+          ),
         },
       });
 

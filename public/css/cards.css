@@ -1,0 +1,1983 @@
+/* ==========================================================================
+   Reusable Playing Card Components & Classic Dou Dizhu Tabletop Styles
+   (Shared across player game table, settlement modal, and admin god-view)
+   ========================================================================== */
+
+/* ---- Playing Card Shell (.pk-card — 欢乐斗地主式极简牌面) ---- */
+.pk-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #cbd5e1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    -2px 2px 6px rgba(0, 0, 0, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+.pk-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  background: #ffffff;
+}
+
+.pk-card-back {
+  background: #173a7a;
+  border-color: rgba(255, 255, 255, 0.52);
+}
+
+.pk-card-back .pk-card-img {
+  background: #ffffff;
+  object-fit: cover;
+}
+
+.pk-suit-red {
+  color: #d92626;
+}
+
+.pk-suit-black {
+  color: #1b2028;
+}
+
+.pk-card-rj {
+  background: linear-gradient(180deg, #fffdfd 0%, #fff3f0 100%);
+}
+
+.pk-card-bj {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+}
+
+.pk-card-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pk-corner {
+  position: absolute;
+  top: 6%;
+  left: 6%;
+  width: 32%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1;
+}
+
+.pk-rank {
+  font-family: 'DIN Alternate', 'Arial Narrow', 'Helvetica Neue', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  display: block;
+}
+
+.pk-rank-10 {
+  letter-spacing: -0.09em;
+  transform: scaleX(0.84);
+  transform-origin: center top;
+}
+
+.pk-corner-suit {
+  display: block;
+  line-height: 0;
+}
+
+.pk-center-suit {
+  position: absolute;
+  right: 9%;
+  bottom: 8%;
+  width: 52%;
+  line-height: 0;
+}
+
+.pk-suit-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.pk-corner-joker {
+  gap: 1px;
+}
+
+.pk-joker-char {
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-weight: 900;
+  line-height: 1.05;
+  display: block;
+}
+
+.pk-joker-emblem {
+  width: 50%;
+  right: 9%;
+  bottom: 10%;
+}
+
+.pk-landlord-corner {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #f1c35b, #c5841d);
+  color: #2b1604;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.1;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.pk-card-fallback {
+  font-size: 14px;
+  font-weight: 800;
+  padding: 4px;
+  text-align: center;
+}
+
+.pk-card-fallback.red {
+  color: #c92424;
+}
+
+.pk-card-fallback.black {
+  color: #181c20;
+}
+
+/* Sizes */
+.pk-card-hand {
+  width: clamp(58px, 6.8vw, 88px);
+  aspect-ratio: 500 / 726;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.pk-card-hand .pk-rank {
+  font-size: clamp(16px, 2.0vw, 25px);
+}
+
+.pk-card-hand .pk-corner-suit {
+  width: clamp(11px, 1.35vw, 17px);
+}
+
+.pk-card-hand .pk-joker-char {
+  font-size: clamp(12px, 1.45vw, 17px);
+}
+
+.pk-card-played {
+  width: clamp(44px, 4.8vw, 62px);
+  aspect-ratio: 500 / 726;
+  border-radius: 7px;
+}
+
+.pk-card-played .pk-rank {
+  font-size: clamp(13px, 1.45vw, 18px);
+}
+
+.pk-card-played .pk-corner-suit {
+  width: clamp(9px, 1.0vw, 13px);
+}
+
+.pk-card-played .pk-joker-char {
+  font-size: clamp(10px, 1.1vw, 13px);
+}
+
+.pk-card-bottom {
+  width: clamp(32px, 3.6vw, 44px);
+  aspect-ratio: 500 / 726;
+  border-radius: 5px;
+}
+
+.pk-card-bottom .pk-corner-suit {
+  display: none;
+}
+
+.pk-card-bottom .pk-corner {
+  top: 6%;
+  left: 9%;
+  width: auto;
+  align-items: flex-start;
+}
+
+.pk-card-bottom .pk-rank {
+  font-size: clamp(11px, 1.3vw, 15px);
+}
+
+.pk-card-bottom .pk-rank-10 {
+  transform-origin: left top;
+}
+
+.pk-card-bottom .pk-joker-char {
+  font-size: clamp(8.5px, 0.95vw, 11px);
+}
+
+.pk-card-mini {
+  width: 34px;
+  aspect-ratio: 500 / 726;
+  border-radius: 5px;
+  box-shadow: -1px 1px 4px rgba(0, 0, 0, 0.28), 0 2px 5px rgba(0, 0, 0, 0.22);
+}
+
+.pk-card-mini .pk-corner-suit {
+  display: none;
+}
+
+.pk-card-mini .pk-corner {
+  top: 3px;
+  left: 4px;
+  width: auto;
+  align-items: flex-start;
+}
+
+.pk-card-mini .pk-rank {
+  font-size: 13px;
+}
+
+.pk-card-mini .pk-rank-10 {
+  transform-origin: left top;
+}
+
+.pk-card-mini .pk-center-suit {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  bottom: 4px;
+  width: 18px;
+}
+
+.pk-card-mini .pk-joker-char {
+  font-size: 9.5px;
+}
+
+.pk-card-mini .pk-joker-emblem {
+  left: auto;
+  right: 3px;
+  transform: none;
+  bottom: 4px;
+  width: 16px;
+}
+
+.auth-hero-tiles .pk-card-mini {
+  width: 37px;
+  border-radius: 5px;
+}
+
+/* Selection & hover — 严格保持 DOM 自然层叠顺序，绝不提高 z-index 挡住相邻手牌 */
+.pk-card-hand.selected {
+  transform: translateY(-18px);
+  box-shadow:
+    0 0 0 2px #f5d896,
+    0 10px 20px rgba(0, 0, 0, 0.48);
+}
+
+.pk-card-hand.drag-preview {
+  filter: brightness(1.06);
+}
+
+@media (hover: hover) {
+  .pk-card-hand:hover:not(.selected) {
+    transform: translateY(-5px);
+  }
+}
+
+/* Waiting room 3-seat grid */
+.seat-grid.seat-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.seat-grid.seat-grid-3 .wait-seat-card .badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 820px) {
+  .seat-grid.seat-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Table Mode Switching inside .table-felt ---- */
+.poker-table-layer {
+  display: none;
+}
+
+.table-felt.layout-poker > .seat-zone,
+.table-felt.layout-poker > .zone-center {
+  display: none !important;
+}
+
+.table-felt.layout-poker {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px 10px;
+  gap: 0;
+}
+
+.table-felt.layout-poker > .poker-table-layer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  z-index: 5;
+}
+
+/* ---- Dou Dizhu Stage Layout ---- */
+.ddz-stage {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  flex: 1;
+  min-height: 0;
+  gap: 6px;
+}
+
+/* Top bar: bottom 3 cards + bid/multiplier/timer pills */
+.ddz-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 4px 10px;
+}
+
+.ddz-bottom-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: rgba(6, 22, 16, 0.72);
+  border: 1px solid rgba(230, 184, 92, 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.ddz-bottom-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold-soft);
+  letter-spacing: 1px;
+}
+
+.ddz-bottom-cards {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ddz-bottom-cards .pk-card-bottom.revealed {
+  animation: ddzCardFlipIn 0.32s ease both;
+}
+
+@keyframes ddzCardFlipIn {
+  0% {
+    opacity: 0;
+    transform: rotateY(80deg) scale(0.85);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+.ddz-stats-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ddz-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(6, 22, 16, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-main);
+}
+
+.ddz-stat-chip.mult {
+  background: linear-gradient(135deg, rgba(236, 194, 104, 0.26), rgba(196, 142, 44, 0.16));
+  border-color: rgba(230, 184, 92, 0.58);
+  color: var(--gold-soft);
+}
+
+.ddz-stat-chip.bomb {
+  background: rgba(217, 68, 60, 0.24);
+  border-color: rgba(255, 136, 126, 0.5);
+  color: #ffc2bc;
+}
+
+/* ---- 欢乐斗地主风格回合倒计时闹钟 (.pk-turn-clock) ---- */
+.pk-turn-clock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffdf5 0%, #f3e4bd 68%, #dec07a 100%);
+  border: 2.5px solid #c9922c;
+  color: #3a2104;
+  font-family: 'DIN Alternate', 'Helvetica Neue', 'PingFang SC', sans-serif;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.42),
+    0 0 12px rgba(245, 208, 112, 0.4),
+    inset 0 1px 2px rgba(255, 255, 255, 0.88);
+  flex-shrink: 0;
+  overflow: visible;
+  user-select: none;
+  margin-top: 4px;
+}
+
+.pk-turn-clock::before,
+.pk-turn-clock::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  width: 10px;
+  height: 5px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, #f3c65d, #b87b16);
+  border: 1px solid #8a5808;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.pk-turn-clock::before {
+  left: 2px;
+  transform: rotate(-36deg);
+}
+
+.pk-turn-clock::after {
+  right: 2px;
+  transform: rotate(36deg);
+}
+
+.pk-turn-clock-num {
+  position: relative;
+  z-index: 1;
+}
+
+.pk-turn-clock-self {
+  width: 42px;
+  height: 42px;
+  font-size: 17px;
+}
+
+.pk-turn-clock-opp {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+
+.pk-turn-clock.urgent {
+  background: radial-gradient(circle at 35% 30%, #fff5f5 0%, #ffd3cf 65%, #f59c95 100%);
+  border-color: #ff5a4f;
+  color: #c81e1e;
+  box-shadow:
+    0 3px 12px rgba(220, 38, 38, 0.52),
+    0 0 16px rgba(255, 90, 79, 0.65),
+    inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  animation: pkClockUrgent 0.65s ease-in-out infinite;
+}
+
+.pk-turn-clock.urgent::before,
+.pk-turn-clock.urgent::after {
+  background: linear-gradient(180deg, #ff7c70, #c81e1e);
+  border-color: #8b1111;
+}
+
+@keyframes pkClockUrgent {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  20% { transform: scale(1.08) rotate(-8deg); }
+  40% { transform: scale(1.08) rotate(8deg); }
+  60% { transform: scale(1.05) rotate(-5deg); }
+  80% { transform: scale(1.03) rotate(5deg); }
+}
+
+@media (max-width: 820px), (max-height: 560px) {
+  .pk-turn-clock-self {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+
+  .pk-turn-clock-opp {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+
+  .pk-turn-clock::before,
+  .pk-turn-clock::after {
+    width: 8px;
+    height: 4px;
+    top: -4px;
+  }
+}
+
+@keyframes ddzUrgentPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}
+
+/* Middle 3-column arena: Left Opp | Center Banner | Right Opp */
+.ddz-arena {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(130px, 240px) minmax(180px, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 6px;
+}
+
+.ddz-opp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ddz-opp-left {
+  align-items: flex-start;
+}
+
+.ddz-opp-right {
+  align-items: flex-end;
+}
+
+.ddz-opp-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.ddz-opp-right .ddz-opp-head {
+  flex-direction: row-reverse;
+}
+
+.ddz-deck-counter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ddz-deck-counter .pk-card-back {
+  width: 36px;
+  aspect-ratio: 169 / 245;
+  border-radius: 5px;
+}
+
+.ddz-deck-count-num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.85);
+}
+
+.ddz-deck-counter.warn .pk-card-back {
+  box-shadow: 0 0 14px rgba(255, 84, 72, 0.85);
+  border-color: #ff8c84;
+}
+
+.ddz-deck-counter.warn .ddz-deck-count-num {
+  color: #ffe066;
+  animation: ddzUrgentPulse 0.8s ease-in-out infinite;
+}
+
+.ddz-warn-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #df3f35, #a11710);
+  color: #fff6db;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  animation: ddzUrgentPulse 0.85s ease-in-out infinite;
+}
+
+.ddz-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.ddz-role-badge.landlord {
+  background: linear-gradient(135deg, #f3c65d, #c6841c);
+  color: #2b1603;
+  box-shadow: 0 2px 6px rgba(230, 184, 92, 0.4);
+}
+
+.ddz-role-badge.farmer {
+  background: rgba(54, 179, 126, 0.28);
+  color: #96f5cb;
+  border: 1px solid rgba(98, 224, 170, 0.45);
+}
+
+.ddz-double-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(235, 92, 52, 0.28);
+  color: #ffb99e;
+  border: 1px solid rgba(255, 138, 96, 0.5);
+}
+
+/* Played cards display slot */
+.ddz-play-slot {
+  min-height: 74px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.ddz-opp-left .ddz-play-slot {
+  align-items: flex-start;
+  padding-left: clamp(8px, 4vw, 56px);
+}
+
+.ddz-opp-right .ddz-play-slot {
+  align-items: flex-end;
+  padding-right: clamp(8px, 4vw, 56px);
+}
+
+.ddz-played-fan {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+
+.ddz-played-fan .pk-card-played + .pk-card-played {
+  margin-left: var(--played-overlap, -26px);
+}
+
+.ddz-played-fan.animate-in {
+  animation: ddzPlayDrop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ddzPlayDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ddz-played-desc {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-soft);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.ddz-action-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(7, 23, 17, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #dcebe3;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.ddz-action-pill.bid {
+  background: rgba(230, 184, 92, 0.22);
+  border-color: rgba(230, 184, 92, 0.6);
+  color: var(--gold-soft);
+}
+
+.ddz-action-pill.pass {
+  color: var(--text-muted);
+}
+
+/* Center Status Panel */
+.ddz-center-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(6, 22, 16, 0.56);
+  border: 1px solid rgba(230, 184, 92, 0.22);
+}
+
+.ddz-center-turn {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--gold-soft);
+}
+
+.ddz-center-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* Bottom Self Zone */
+.ddz-bottom-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  z-index: 15;
+  padding-bottom: 2px;
+}
+
+.ddz-self-played {
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.ddz-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 38px;
+}
+
+.ddz-sel-preview {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(6, 22, 16, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-muted);
+}
+
+.ddz-sel-preview.valid {
+  border-color: rgba(88, 226, 168, 0.58);
+  color: #9af7ce;
+}
+
+.ddz-sel-preview.bomb {
+  border-color: rgba(255, 166, 86, 0.75);
+  background: rgba(168, 38, 20, 0.45);
+  color: #ffe39b;
+}
+
+.ddz-sel-preview.invalid {
+  border-color: rgba(240, 102, 92, 0.5);
+  color: #ffb1ac;
+}
+
+.ddz-btn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  min-width: 74px;
+}
+
+.ddz-btn-play {
+  min-width: 96px;
+}
+
+.ddz-btn-cantbeat {
+  background: linear-gradient(135deg, #c94c38, #8e281b);
+  border-color: rgba(255, 178, 164, 0.5);
+  color: #fff;
+  min-width: 118px;
+}
+
+/* Hand Fan */
+.ddz-hand-fan {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  padding: 22px 10px 4px;
+  overflow: visible;
+  touch-action: none;
+}
+
+.ddz-hand-fan .pk-card-hand + .pk-card-hand {
+  margin-left: var(--ddz-hand-overlap, -36px);
+}
+
+.ddz-self-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Settlement card strip */
+.ddz-settle-cards {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.ddz-settle-cards .pk-card-mini + .pk-card-mini {
+  margin-left: -10px;
+}
+
+.ddz-settle-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(230, 184, 92, 0.12);
+  border: 1px solid rgba(230, 184, 92, 0.35);
+  margin-bottom: 10px;
+}
+
+/* Callout variants for Bomb / Rocket / Spring / Landlord */
+.callout-overlay.callout-bomb {
+  background: linear-gradient(135deg, #ef4436, #99130b);
+  color: #fff3c4;
+  border-color: #ffd166;
+  box-shadow: 0 0 38px rgba(239, 68, 54, 0.72);
+}
+
+.callout-overlay.callout-rocket {
+  background: linear-gradient(135deg, #ff9f1c, #d92626, #7a0c14);
+  color: #fff8db;
+  border-color: #ffe699;
+  box-shadow: 0 0 48px rgba(255, 174, 43, 0.85);
+}
+
+.callout-overlay.callout-spring {
+  background: linear-gradient(135deg, #27a474, #e6b85c);
+  color: #19261e;
+  border-color: #fff2c2;
+  box-shadow: 0 0 36px rgba(230, 184, 92, 0.65);
+}
+
+/* ---- Responsive adjustments ---- */
+@media (max-width: 820px) {
+  .ddz-arena {
+    grid-template-columns: 1fr auto 1fr;
+    gap: 6px;
+  }
+
+  .ddz-center-panel {
+    padding: 6px 8px;
+  }
+
+  .ddz-center-turn {
+    font-size: 12px;
+  }
+
+  .ddz-play-slot {
+    min-height: 58px;
+  }
+
+  .ddz-self-played {
+    min-height: 52px;
+  }
+
+  .ddz-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    min-width: 60px;
+  }
+}
+
+@media (max-height: 560px) {
+  .ddz-top-strip {
+    padding: 2px 6px;
+    gap: 8px;
+  }
+
+  .ddz-bottom-box {
+    padding: 3px 8px;
+  }
+
+  .pk-card-hand {
+    width: clamp(48px, 6.2vw, 66px);
+  }
+
+  .pk-card-hand .pk-rank {
+    font-size: clamp(14px, 1.7vw, 19px);
+  }
+
+  .pk-card-hand .pk-corner-suit {
+    width: clamp(10px, 1.1vw, 13px);
+  }
+
+  .pk-card-hand .pk-joker-char {
+    font-size: clamp(10px, 1.2vw, 14px);
+  }
+
+  .pk-card-hand.selected {
+    transform: translateY(-14px);
+  }
+
+  .ddz-hand-fan {
+    padding-top: 15px;
+  }
+
+  .ddz-self-played {
+    min-height: 44px;
+  }
+
+  .pk-card-played {
+    width: clamp(36px, 4.2vw, 48px);
+  }
+}
+
+/* ==========================================================================
+   Waiting Room Multi-Seat Grids (2 / 3 / 5 / 6 Seats)
+   ========================================================================== */
+.seat-grid.seat-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.seat-grid.seat-grid-5,
+.seat-grid.seat-grid-6 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.seat-grid.seat-grid-5 .wait-seat-card .badge,
+.seat-grid.seat-grid-6 .wait-seat-card .badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 960px) {
+  .seat-grid.seat-grid-5,
+  .seat-grid.seat-grid-6 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .seat-grid.seat-grid-2,
+  .seat-grid.seat-grid-5,
+  .seat-grid.seat-grid-6 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   4-Player Double-Deck Dou Dizhu Enhancements
+   ========================================================================== */
+.ddz-stage.ddz-stage-4p {
+  grid-template-rows: auto auto 1fr auto;
+  gap: 4px;
+}
+
+.ddz-bottom-box-8 .ddz-bottom-cards {
+  gap: 3px;
+}
+
+.ddz-bottom-box-8 .pk-card-bottom {
+  width: clamp(26px, 2.8vw, 36px);
+}
+
+.ddz-bottom-box-8 .pk-card-bottom .pk-rank {
+  font-size: clamp(10px, 1.05vw, 13px);
+}
+
+.ddz-top-opp-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0 6px;
+}
+
+.ddz-opp-top {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ddz-opp-top .ddz-play-slot {
+  min-height: 54px;
+  align-items: center;
+  padding: 0;
+}
+
+/* Dual-row hand fan for 21~33 cards */
+.ddz-hand-fan.ddz-hand-fan-dual {
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 8px 2px;
+  gap: 0;
+}
+
+.ddz-hand-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.ddz-hand-row .pk-card-hand + .pk-card-hand {
+  margin-left: var(--ddz-hand-overlap, -30px);
+}
+
+.ddz-hand-row-lower {
+  margin-top: -26px;
+}
+
+.pk-card-hand.pk-card-hand-compact {
+  width: clamp(46px, 5.4vw, 68px);
+}
+
+.pk-card-hand.pk-card-hand-compact .pk-rank {
+  font-size: clamp(13px, 1.55vw, 19px);
+}
+
+.pk-card-hand.pk-card-hand-compact .pk-corner-suit {
+  width: clamp(9px, 1.05vw, 13px);
+}
+
+.pk-card-hand.pk-card-hand-compact .pk-joker-char {
+  font-size: clamp(10px, 1.15vw, 14px);
+}
+
+.pk-card-hand.pk-card-hand-compact.selected {
+  transform: translateY(-14px);
+}
+
+/* ==========================================================================
+   Texas Hold'em Tabletop Styles
+   ========================================================================== */
+.th-stage {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  flex: 1;
+  min-height: 0;
+  gap: 6px;
+}
+
+.th-top-opps {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 0 8px;
+}
+
+.th-top-opps:empty {
+  display: none;
+}
+
+.th-middle-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 230px) minmax(240px, 1fr) minmax(150px, 230px);
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 6px;
+}
+
+.th-side-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.th-side-left {
+  align-items: flex-start;
+}
+
+.th-side-right {
+  align-items: flex-end;
+}
+
+.th-felt-oval {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 20px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(14, 72, 52, 0.85), rgba(7, 36, 26, 0.92));
+  border: 2px solid rgba(230, 184, 92, 0.42);
+  box-shadow:
+    inset 0 0 28px rgba(0, 0, 0, 0.45),
+    0 10px 26px rgba(0, 0, 0, 0.38);
+  min-height: 158px;
+}
+
+.th-pot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(6, 22, 16, 0.82);
+  border: 1px solid rgba(230, 184, 92, 0.58);
+  font-size: 13px;
+  color: var(--gold-soft);
+}
+
+.th-pot-badge strong {
+  font-size: 16px;
+  color: #fff3c4;
+}
+
+.th-side-pots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.th-side-pot-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(230, 184, 92, 0.16);
+  border: 1px solid rgba(230, 184, 92, 0.4);
+  color: #f4d892;
+}
+
+.th-board-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.th-board-empty-slot {
+  width: clamp(44px, 4.8vw, 62px);
+  aspect-ratio: 500 / 726;
+  border-radius: 7px;
+  border: 1.5px dashed rgba(230, 184, 92, 0.28);
+  background: rgba(5, 22, 16, 0.35);
+}
+
+.th-card-deal-in {
+  animation: ddzPlayDrop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.th-card-glow {
+  box-shadow:
+    0 0 0 2px #f7d674,
+    0 0 16px rgba(247, 214, 116, 0.72);
+  transform: translateY(-4px);
+}
+
+.th-card-dim {
+  opacity: 0.48;
+  filter: grayscale(65%);
+}
+
+.th-turn-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #cfe7db;
+}
+
+/* Opponent Seat Pods */
+.th-opp-pod {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+}
+
+.th-opp-pod.is-folded {
+  opacity: 0.58;
+}
+
+.th-seat-plate.th-folded-plate {
+  filter: grayscale(40%);
+}
+
+.th-stack-text {
+  color: #ffd97d;
+  font-weight: 800;
+}
+
+.th-pos-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+}
+
+.th-pos-badge.btn-d {
+  background: linear-gradient(135deg, #fff3c4, #e6b85c);
+  color: #2b1603;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.th-pos-badge.sb {
+  background: rgba(59, 130, 246, 0.32);
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.55);
+}
+
+.th-pos-badge.bb {
+  background: rgba(168, 85, 247, 0.32);
+  color: #e9d5ff;
+  border: 1px solid rgba(192, 132, 252, 0.55);
+}
+
+.th-opp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.th-opp-cards {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.th-folded-stamp {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--text-muted);
+}
+
+.th-opp-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.th-bet-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(230, 184, 92, 0.24);
+  border: 1px solid rgba(230, 184, 92, 0.55);
+  color: #ffe8a3;
+}
+
+.th-action-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(7, 23, 17, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #d7ebe0;
+}
+
+.th-action-pill.fold {
+  color: #9ca3af;
+}
+
+.th-action-pill.call {
+  border-color: rgba(88, 226, 168, 0.5);
+  color: #9af7ce;
+}
+
+.th-action-pill.raise {
+  border-color: rgba(230, 184, 92, 0.65);
+  color: #ffe299;
+}
+
+.th-action-pill.allin {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.55), rgba(180, 83, 9, 0.55));
+  border-color: #fda4af;
+  color: #fff6db;
+}
+
+.th-eval-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(22, 163, 74, 0.3);
+  border: 1px solid rgba(134, 239, 172, 0.5);
+  color: #bbf7d0;
+}
+
+/* Hold'em Bottom Self Zone */
+.th-bottom-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+.th-self-top-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.th-self-cards-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.th-self-hole-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.th-self-hole-card {
+  cursor: default;
+}
+
+.th-self-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.th-hand-hint-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(22, 163, 74, 0.25);
+  border: 1px solid rgba(134, 239, 172, 0.5);
+  color: #bbf7d0;
+}
+
+.th-action-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(6, 22, 16, 0.78);
+  border: 1px solid rgba(230, 184, 92, 0.35);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+}
+
+.th-main-btns {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.th-btn-allin {
+  background: linear-gradient(135deg, #d93829, #9a180d);
+  border-color: rgba(255, 198, 128, 0.65);
+  color: #fff6db;
+}
+
+.th-raise-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.th-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.th-preset-btn {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(230, 184, 92, 0.36);
+  color: var(--gold-soft);
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.th-preset-btn:hover {
+  background: rgba(230, 184, 92, 0.24);
+  transform: translateY(-1px);
+}
+
+.th-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.th-raise-slider {
+  width: clamp(130px, 24vw, 220px);
+  accent-color: #e6b85c;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Hupai (Bluff / Liar's Poker) Tabletop Styles
+   ========================================================================== */
+.hp-stage {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  flex: 1;
+  min-height: 0;
+  gap: 6px;
+}
+
+.hp-arena {
+  display: grid;
+  grid-template-columns: minmax(150px, 230px) minmax(240px, 1fr) minmax(150px, 230px);
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 6px;
+}
+
+.hp-opp-pod {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.hp-opp-pod.th-slot-right .ddz-opp-head {
+  flex-direction: row-reverse;
+}
+
+.hp-opp-action {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hp-center-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.hp-pile-board {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: rgba(6, 22, 16, 0.72);
+  border: 1.5px solid rgba(230, 184, 92, 0.38);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.hp-pile-board.final-alert {
+  border-color: #ff7c70;
+  background: rgba(88, 18, 16, 0.72);
+  box-shadow: 0 0 24px rgba(239, 68, 54, 0.45);
+}
+
+.hp-rank-seal {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #f7d674, #c6841c);
+  color: #2b1603;
+  box-shadow: 0 4px 14px rgba(230, 184, 92, 0.48);
+  flex-shrink: 0;
+}
+
+.hp-pile-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.hp-pile-stack {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+}
+
+.hp-pile-stack .hp-pile-card + .hp-pile-card {
+  margin-left: -34px;
+}
+
+.hp-pile-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+}
+
+/* Reveal Verdict Banner */
+.hp-reveal-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(6, 22, 16, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  animation: ddzPlayDrop 0.24s ease both;
+}
+
+.hp-reveal-banner.caught {
+  border-color: rgba(255, 118, 108, 0.7);
+  background: rgba(74, 18, 16, 0.86);
+}
+
+.hp-reveal-banner.safe {
+  border-color: rgba(94, 226, 173, 0.6);
+  background: rgba(12, 54, 38, 0.86);
+}
+
+.hp-reveal-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff3d1;
+  text-align: center;
+}
+
+.hp-reveal-cards {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hp-reveal-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.hp-card-truth {
+  box-shadow: 0 0 0 2px #4ade80;
+}
+
+.hp-card-bluff {
+  box-shadow: 0 0 0 2px #f87171;
+}
+
+.hp-check-tag {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+.hp-check-tag.truth {
+  background: rgba(34, 197, 94, 0.28);
+  color: #bbf7d0;
+}
+
+.hp-check-tag.wild {
+  background: rgba(234, 179, 8, 0.32);
+  color: #fef08a;
+}
+
+.hp-check-tag.bluff {
+  background: rgba(239, 68, 68, 0.34);
+  color: #fecaca;
+}
+
+/* Hupai Rank Selector & Action Buttons */
+.hp-rank-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(6, 22, 16, 0.72);
+  border: 1px solid rgba(230, 184, 92, 0.28);
+}
+
+.hp-rank-picker-lbl {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold-soft);
+}
+
+.hp-rank-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.hp-rank-btn {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #c2d7cc;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.hp-rank-btn sub {
+  font-size: 9px;
+  color: #88f0c7;
+}
+
+.hp-rank-btn.has-cards {
+  border-color: rgba(94, 226, 173, 0.4);
+  color: #eefbf4;
+}
+
+.hp-rank-btn.active {
+  background: linear-gradient(135deg, #f1c35b, #c5841d);
+  border-color: #fff2c2;
+  color: #261402;
+  transform: translateY(-2px);
+}
+
+.hp-rank-btn.active sub {
+  color: #3c2004;
+}
+
+.ddz-sel-preview.hp-bluff-preview {
+  border-color: rgba(216, 114, 255, 0.72);
+  background: rgba(96, 26, 128, 0.48);
+  color: #f4d0ff;
+}
+
+.hp-btn-bluff {
+  background: linear-gradient(135deg, #9b3fe0, #6d28d9);
+  border-color: rgba(233, 196, 255, 0.55);
+  color: #fff;
+}
+
+.hp-btn-challenge {
+  background: linear-gradient(135deg, #e03e2d, #991b1b);
+  border-color: rgba(255, 198, 128, 0.65);
+  color: #fff6db;
+}
+
+.pk-card-hand.hp-card-match:not(.selected) {
+  box-shadow:
+    0 0 0 1.5px rgba(94, 226, 173, 0.6),
+    0 3px 10px rgba(0, 0, 0, 0.36);
+}
+
+/* Responsive adjustments for Hold'em & Hupai */
+@media (max-width: 860px) {
+  .th-middle-row,
+  .hp-arena {
+    grid-template-columns: minmax(110px, 1fr) minmax(180px, 1.4fr) minmax(110px, 1fr);
+    gap: 6px;
+  }
+
+  .th-felt-oval {
+    padding: 10px 12px;
+    border-radius: 26px;
+    min-height: 120px;
+  }
+
+  .th-board-cards {
+    gap: 4px;
+  }
+
+  .th-board-empty-slot {
+    width: clamp(34px, 4.2vw, 48px);
+  }
+
+  .hp-rank-seal {
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+  }
+}
+
+@media (max-height: 560px) {
+  .th-felt-oval {
+    padding: 8px 12px;
+    min-height: 98px;
+    gap: 4px;
+  }
+
+  .th-action-panel {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .ddz-hand-row-lower {
+    margin-top: -18px;
+  }
+}
+
+/* ==========================================================================
+   4-Player Single-Deck Ally Dou Dizhu (找朋友斗地主) Styles
+   ========================================================================== */
+.pk-ally-corner {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #38bdf8, #1d4ed8);
+  color: #eff6ff;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.1;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.ddz-role-badge.ally {
+  background: linear-gradient(135deg, #38bdf8, #2563eb);
+  color: #eff6ff;
+  box-shadow: 0 2px 6px rgba(56, 189, 248, 0.42);
+}
+
+.ddz-role-badge.ally-secret {
+  background: rgba(56, 189, 248, 0.24);
+  color: #bae6fd;
+  border: 1px dashed rgba(125, 211, 252, 0.72);
+}
+
+.ddz-role-badge.unknown {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.ddz-bottom-box-6 .ddz-bottom-cards {
+  gap: 4px;
+}
+
+.ddz-bottom-box-6 .pk-card-bottom {
+  width: clamp(28px, 3vw, 38px);
+}
+
+.ddz-ally-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 12px;
+  background: rgba(12, 34, 56, 0.76);
+  border: 1px solid rgba(96, 165, 250, 0.48);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.ddz-ally-box.revealed {
+  background: rgba(14, 52, 76, 0.85);
+  border-color: rgba(125, 211, 252, 0.72);
+}
+
+.ddz-ally-box.solo {
+  background: rgba(120, 26, 20, 0.8);
+  border-color: rgba(251, 146, 60, 0.75);
+}
+
+.ddz-ally-status {
+  font-size: 11px;
+  font-weight: 800;
+  color: #dbeafe;
+}
+
+.ddz-ally-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(6, 22, 16, 0.88);
+  border: 1.5px solid rgba(230, 184, 92, 0.5);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  max-width: min(96vw, 760px);
+}
+
+.ddz-ally-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ddz-ally-picker-lbl {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold-soft);
+}
+
+.ddz-ally-rec-list,
+.ddz-ally-suit-list {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ddz-ally-rec-btn,
+.ddz-ally-suit-btn {
+  padding: 5px 11px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  background: #f8fafc;
+  border: 1.5px solid rgba(230, 184, 92, 0.7);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ddz-ally-rec-btn.red,
+.ddz-ally-suit-btn.red {
+  color: #c81e1e;
+}
+
+.ddz-ally-rec-btn.black,
+.ddz-ally-suit-btn.black {
+  color: #111827;
+}
+
+.ddz-ally-rec-btn:hover:not(:disabled),
+.ddz-ally-suit-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(230, 184, 92, 0.45);
+}
+
+.ddz-ally-suit-btn.owned {
+  background: #fffbeb;
+  border-color: #f59e0b;
+}
+
+.ddz-ally-suit-btn sub {
+  font-size: 9px;
+  margin-left: 2px;
+  color: #b45309;
+}
+
+.ddz-ally-suit-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ddz-ally-solo-btn {
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  border-color: rgba(253, 186, 116, 0.65);
+  color: #fff7ed;
+  font-weight: 800;
+}

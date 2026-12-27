@@ -151,4 +151,56 @@ test('sanitizeRules: validates per variant schema and keeps legacy rules working
   assert.equal(sanitizeRules({ variant: 'not-exist' }).variant, 'sichuan');
   // 字符串布尔值
   assert.equal(sanitizeRules({ swapThree: 'false' }).swapThree, false);
+
+  // 经典斗地主玩法元数据与规则校验
+  const ddz = listPublicVariants().find((x) => x.id === 'doudizhu');
+  assert.ok(ddz);
+  assert.equal(ddz.category, 'poker');
+  assert.equal(ddz.tableLayout, 'doudizhu');
+  assert.equal(ddz.playerCount, 3);
+  assert.equal(ddz.cardCodes.length, 54);
+  assert.equal(ddz.tileKinds, null);
+  const ddzRules = sanitizeRules({ variant: 'doudizhu', maxMultiplier: 9999, allowDouble: 'true' });
+  assert.equal(ddzRules.variant, 'doudizhu');
+  assert.equal(ddzRules.maxMultiplier, 1024);
+  assert.equal(ddzRules.allowDouble, true);
+
+  // 四人斗地主 / 德州扑克 / 唬牌 玩法元数据与规则校验
+  const ddz4 = listPublicVariants().find((x) => x.id === 'doudizhu4');
+  assert.ok(ddz4);
+  assert.equal(ddz4.category, 'poker');
+  assert.equal(ddz4.tableLayout, 'doudizhu');
+  assert.equal(ddz4.playerCount, 4);
+  assert.equal(sanitizeRules({ variant: 'doudizhu4', wingRule: 'classic', maxMultiplier: 9999 }).maxMultiplier, 2048);
+
+  const ddz4Ally = listPublicVariants().find((x) => x.id === 'doudizhu4_ally');
+  assert.ok(ddz4Ally);
+  assert.equal(ddz4Ally.category, 'poker');
+  assert.equal(ddz4Ally.tableLayout, 'doudizhu');
+  assert.equal(ddz4Ally.playerCount, 4);
+  assert.equal(ddz4Ally.cardCodes.length, 54);
+  assert.equal(sanitizeRules({ variant: 'doudizhu4_ally', allowSoloCall: 'false' }).allowSoloCall, false);
+
+  const th = listPublicVariants().find((x) => x.id === 'texasholdem');
+  assert.ok(th);
+  assert.equal(th.category, 'poker');
+  assert.equal(th.tableLayout, 'texasholdem');
+  assert.equal(th.playerCount, 6);
+  assert.equal(th.configurableSeats, true);
+  assert.equal(th.cardCodes.length, 52);
+  const thRules = sanitizeRules({ variant: 'texasholdem', seatCount: 2, smallBlind: 10, ante: 'true' });
+  assert.equal(thRules.seatCount, 2);
+  assert.equal(thRules.smallBlind, 10);
+  assert.equal(thRules.ante, true);
+
+  const hp = listPublicVariants().find((x) => x.id === 'hupai');
+  assert.ok(hp);
+  assert.equal(hp.category, 'poker');
+  assert.equal(hp.tableLayout, 'hupai');
+  assert.equal(hp.playerCount, 4);
+  assert.equal(hp.configurableSeats, true);
+  const hpRules = sanitizeRules({ variant: 'hupai', seatCount: 6, deckMode: 'standard_52', maxPlayCount: 6 });
+  assert.equal(hpRules.seatCount, 6);
+  assert.equal(hpRules.deckMode, 'standard_52');
+  assert.equal(hpRules.maxPlayCount, 6);
 });

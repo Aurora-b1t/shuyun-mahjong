@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>蜀韵茶馆 · Web 麻将馆（四川血战 · 武汉红中赖子杠 · 技能麻将）</title>
+  <title>蜀韵茶馆 · 棋牌大厅（麻将 · 斗地主 · 德州扑克 · 唬牌）</title>
   <link rel="stylesheet" href="/css/common.css" />
   <link rel="stylesheet" href="/css/game.css" />
+  <link rel="stylesheet" href="/css/cards.css" />
 </head>
 <body>
   <div id="announcement-bar" class="announcement-bar hidden"></div>
@@ -16,7 +17,7 @@
     <div class="topbar">
       <div class="brand">
         <span>🀄 蜀韵茶馆</span>
-        <span class="brand-sub">川麻血战 · 武汉红中赖子杠 · 技能麻将</span>
+        <span class="brand-sub">川麻 · 斗地主 · 德州扑克 · 唬牌</span>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <button id="btn-server-config" class="btn btn-sm native-only" type="button">服务器设置</button>
@@ -30,7 +31,7 @@
           <div class="auth-hero">
             <div class="auth-hero-tiles" id="hero-tiles"></div>
             <h1>蜀韵茶馆</h1>
-            <p>支持好友联机开房 &amp; 智能人机陪练 · 川麻 / 武汉 / 怪规则 / 技能麻将</p>
+            <p>支持好友联机 &amp; 人机陪练<br />麻将全系 · 三/四人斗地主 · 德州扑克 · 唬牌</p>
           </div>
 
           <div id="guest-box" class="form-stack">
@@ -106,7 +107,7 @@
             </div>
             <div class="stat-pill">
               <div id="stat-wins" class="val">0</div>
-              <div class="lbl">胡牌次数</div>
+              <div class="lbl">胜局 / 局数</div>
             </div>
             <div class="stat-pill">
               <div id="stat-score" class="val">0</div>
@@ -241,6 +242,9 @@
         <div id="self-meta-bar" class="self-meta-bar"></div>
       </div>
 
+      <!-- Poker / Card Tabletop Layer (Dou Dizhu & future card games) -->
+      <div id="poker-table-layer" class="poker-table-layer"></div>
+
       <!-- Persistent Overlays (never wiped by seat re-renders) -->
       <div id="table-chat-bubbles" class="table-overlay-layer" aria-live="polite">
         <div id="chat-bubble-top" class="bubble-slot bubble-slot-top"></div>
@@ -364,10 +368,15 @@
   <div id="rules-modal" class="modal-backdrop hidden">
     <div class="modal-panel">
       <div class="modal-header">
-        <h3 id="rules-modal-title">麻将玩法说明</h3>
+        <h3 id="rules-modal-title">棋牌玩法说明</h3>
         <button id="btn-close-rules" class="btn btn-sm">✕</button>
       </div>
       <div id="rules-modal-tabs" style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm" data-rules-tab="doudizhu">🃏 经典斗地主</button>
+        <button type="button" class="btn btn-sm" data-rules-tab="doudizhu4">🃏 四人斗地主·两副牌</button>
+        <button type="button" class="btn btn-sm" data-rules-tab="doudizhu4_ally">🤝 四人找朋友斗地主</button>
+        <button type="button" class="btn btn-sm" data-rules-tab="texasholdem">♠ 德州扑克</button>
+        <button type="button" class="btn btn-sm" data-rules-tab="hupai">🎭 唬牌</button>
         <button type="button" class="btn btn-sm" data-rules-tab="sichuan">四川麻将·血战到底</button>
         <button type="button" class="btn btn-sm" data-rules-tab="wuhan">武汉麻将·红中赖子杠</button>
         <button type="button" class="btn btn-sm" data-rules-tab="guai">怪规则麻将</button>
