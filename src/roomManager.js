@@ -318,6 +318,10 @@ export class RoomManager {
 
   // ---- WebSocket Registration & Dispatch ----
   attachClient(client, tokenFromQuery) {
+    client.on('error', () => {
+      // Socket errors (e.g. EPIPE/ECONNRESET on abrupt disconnect) are cleaned up via close
+    });
+
     const handleAuth = (token, adminSubscribe = false) => {
       const user = getUserByToken(this.db, token);
       if (!user) {

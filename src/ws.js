@@ -59,21 +59,33 @@ export class WsClient extends EventEmitter {
     this.socket.on('data', (chunk) => this._onData(chunk));
     this.socket.on('close', () => this._cleanup(1006, ''));
     this.socket.on('error', (err) => {
-      if (!this.closed) {
+      if (!this.closed && this.listenerCount('error') > 0) {
         this.emit('error', err);
+      }
+      if (!this.socket.destroyed) {
+        this.socket.destroy();
       }
       this._cleanup(1006, '');
     });
   }
 
   get isOpen() {
-    return !this.closed && this.socket.writable;
+    return !this.closed && !this.socket.destroyed && this.socket.writable;
+  }
+
+  _safeWrite(frameBuf) {
+    if (!this.isOpen) return false;
+    try {
+      this.socket.write(frameBuf);
+      return true;
+    } catch {
+      this.terminate();
+      return false;
+    }
   }
 
   sendText(text) {
-    if (!this.isOpen) return false;
-    this.socket.write(encodeFrame(0x1, Buffer.from(String(text), 'utf8')));
-    return true;
+    return this._safeWrite(encodeFrame(0x1, Buffer.from(String(text), 'utf8')));
   }
 
   sendJson(obj) {
@@ -81,17 +93,13 @@ export class WsClient extends EventEmitter {
   }
 
   ping(data = '') {
-    if (!this.isOpen) return false;
     const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
-    this.socket.write(encodeFrame(0x9, buf.subarray(0, 125)));
-    return true;
+    return this._safeWrite(encodeFrame(0x9, buf.subarray(0, 125)));
   }
 
   pong(data = Buffer.alloc(0)) {
-    if (!this.isOpen) return false;
     const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
-    this.socket.write(encodeFrame(0xa, buf.subarray(0, 125)));
-    return true;
+    return this._safeWrite(encodeFrame(0xa, buf.subarray(0, 125)));
   }
 
   close(code = 1000, reason = '') {
@@ -301,17 +309,30 @@ export class WebSocketServer extends EventEmitter {
   }
 
   _handleUpgrade(req, socket, head) {
+    const onHandshakeError = () => {
+      socket.destroy();
+    };
+    socket.on('error', onHandshakeError);
+
     let pathname = '';
     try {
       pathname = new URL(req.url || '/', 'http://localhost').pathname;
     } catch {
-      socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+      try {
+        socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+      } catch {
+        // ignore write errors during failed handshake
+      }
       socket.destroy();
       return;
     }
 
     if (pathname !== this.path) {
-      socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      try {
+        socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+      } catch {
+        // ignore write errors during failed handshake
+      }
       socket.destroy();
       return;
     }
@@ -321,7 +342,11 @@ export class WebSocketServer extends EventEmitter {
     const version = req.headers['sec-websocket-version'];
 
     if (upgrade !== 'websocket' || !key || version !== '13') {
-      socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+      try {
+        socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+      } catch {
+        // ignore write errors during failed handshake
+      }
       socket.destroy();
       return;
     }
@@ -340,9 +365,15 @@ export class WebSocketServer extends EventEmitter {
       '',
     ].join('\r\n');
 
-    socket.write(headers);
+    try {
+      socket.write(headers);
+    } catch {
+      socket.destroy();
+      return;
+    }
 
     const client = new WsClient(socket, req, { maxPayloadBytes: this.maxPayloadBytes });
+    socket.off('error', onHandshakeError);
     this.clients.add(client);
     client.on('close', () => {
       this.clients.delete(client);

@@ -133,3 +133,84 @@ test('WebSocket rejects invalid paths and malformed upgrade requests', async () 
     await stopWsTestServer(server, wss);
   }
 });
+
+test('WebSocket handles abrupt disconnect and socket EPIPE error without crashing server', async () => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200);
+    res.end('ok');
+  });
+  const wss = new WebSocketServer(server, { heartbeatIntervalMs: 0 });
+  let firstClient = null;
+  let firstClosed = false;
+
+  wss.on('connection', (client) => {
+    if (!firstClient) {
+      firstClient = client;
+      client.on('close', () => {
+        firstClosed = true;
+      });
+    } else {
+      client.on('message', (text) => {
+        client.sendText(text);
+      });
+    }
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    // Connect first client WITHOUT attaching an 'error' listener on WsClient
+    const ws1 = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((resolve, reject) => {
+      ws1.addEventListener('open', resolve, { once: true });
+      ws1.addEventListener('error', reject, { once: true });
+    });
+    assert.ok(firstClient);
+
+    // Simulate EPIPE emitted asynchronously by the underlying TCP socket
+    const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE', errno: -32, syscall: 'write' });
+    firstClient.socket.emit('error', epipe);
+    assert.equal(firstClosed, true);
+    assert.equal(firstClient.sendText('after-epipe'), false);
+    assert.equal(firstClient.ping('hb'), false);
+
+    // Simulate synchronous throw from socket.write on a second abrupt client
+    const ws2 = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((resolve, reject) => {
+      ws2.addEventListener('open', resolve, { once: true });
+      ws2.addEventListener('error', reject, { once: true });
+    });
+
+    const originalWrite = [...wss.clients][0].socket.write;
+    const victim = [...wss.clients][0];
+    victim.socket.write = () => {
+      throw epipe;
+    };
+    assert.equal(victim.sendText('sync-throw'), false);
+    victim.socket.write = originalWrite;
+
+    // Server must remain alive and serve a healthy WebSocket client
+    const ws3 = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((resolve, reject) => {
+      ws3.addEventListener('open', resolve, { once: true });
+      ws3.addEventListener('error', reject, { once: true });
+    });
+
+    const echoed = await new Promise((resolve, reject) => {
+      ws3.addEventListener('message', (ev) => resolve(ev.data), { once: true });
+      ws3.addEventListener('error', reject, { once: true });
+      ws3.send('still-alive');
+    });
+    assert.equal(echoed, 'still-alive');
+
+    await new Promise((resolve) => {
+      ws3.addEventListener('close', resolve, { once: true });
+      ws3.close(1000, 'done');
+    });
+    ws2.close(1000, 'done');
+    ws1.close(1000, 'done');
+  } finally {
+    await stopWsTestServer(server, wss);
+  }
+});

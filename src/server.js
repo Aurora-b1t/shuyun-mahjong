@@ -9,6 +9,7 @@ import { WebSocketServer } from './ws.js';
 import { RoomManager } from './roomManager.js';
 import { handlePlayerApi, sendJson, parseCorsOrigins, applyCorsHeaders } from './routes/api.js';
 import { handleAdminApi } from './routes/adminApi.js';
+import { createFirestoreSyncFromEnv } from './firestoreSync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -74,9 +75,28 @@ function serveStaticFile(res, relPath) {
 export async function createAppServer(options = {}) {
   const port = options.port ?? (Number(process.env.PORT) || 3000);
   const host = options.host ?? '0.0.0.0';
-  const dbPath = options.dbPath ?? path.resolve(__dirname, '../data/majiang.db');
+  const dbPath = options.dbPath ?? process.env.DB_PATH ?? path.resolve(__dirname, '../data/majiang.db');
 
-  const db = initDb(dbPath, { botDelayMs: options.botDelayMs });
+  const firestoreSync =
+    options.firestoreSync !== undefined
+      ? options.firestoreSync
+      : createFirestoreSyncFromEnv({ dbPath });
+  let restoreResult = null;
+  if (firestoreSync) {
+    restoreResult = await firestoreSync.restoreIfPresent();
+  }
+
+  const db = initDb(dbPath, {
+    botDelayMs: options.botDelayMs,
+    onMutate: firestoreSync ? () => firestoreSync.scheduleSync() : undefined,
+  });
+  if (firestoreSync) {
+    firestoreSync.attachSqlite(db.sqlite);
+    if (!restoreResult?.restored && !restoreResult?.error) {
+      await firestoreSync.flushNow();
+    }
+  }
+
   const roomManager = new RoomManager(db, { port, lanUrls: [] });
   const corsOrigins = parseCorsOrigins(options.corsOrigins ?? process.env.CORS_ORIGINS);
 
@@ -154,11 +174,15 @@ export async function createAppServer(options = {}) {
     wss,
     db,
     roomManager,
+    firestoreSync,
     port: actualPort,
     async close() {
       roomManager.close();
       wss.close();
       await new Promise((resolve) => server.close(() => resolve()));
+      if (firestoreSync) {
+        await firestoreSync.flushNow();
+      }
       db.close();
     },
   };
@@ -169,6 +193,22 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   createAppServer()
     .then((app) => {
+      let shuttingDown = false;
+      const shutdown = (signal) => {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        console.log(`Received ${signal}, flushing state and shutting down...`);
+        app
+          .close()
+          .then(() => process.exit(0))
+          .catch((err) => {
+            console.error('Graceful shutdown failed:', err);
+            process.exit(1);
+          });
+      };
+      process.once('SIGTERM', () => shutdown('SIGTERM'));
+      process.once('SIGINT', () => shutdown('SIGINT'));
+
       const lanUrls = getLanUrls(app.port);
       console.log('==============================================');
       console.log('  蜀韵茶馆 · Web 四川麻将（血战到底）已启动');

@@ -26,6 +26,11 @@ function safeJsonParse(str, fallback) {
 }
 
 export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
+  const onMutate = typeof options.onMutate === 'function' ? options.onMutate : null;
+  const notifyMutate = () => {
+    if (onMutate) onMutate();
+  };
+
   if (dbPath !== ':memory:') {
     const dir = path.dirname(dbPath);
     fs.mkdirSync(dir, { recursive: true });
@@ -223,6 +228,7 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
       if (v === undefined) continue;
       stmts.upsertSetting.run(k, JSON.stringify(v), ts);
     }
+    notifyMutate();
     return getAllSettings();
   }
 
@@ -250,6 +256,7 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
         ts,
         ts
       );
+      notifyMutate();
       return stmts.getUserById.get(Number(res.lastInsertRowid));
     },
     touchUserSeen(userId) {
@@ -258,6 +265,7 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
     setUserChips(userId, chips) {
       const clean = Math.max(0, Math.floor(Number(chips) || 0));
       stmts.updateUserChips.run(clean, userId);
+      notifyMutate();
       return stmts.getUserById.get(userId);
     },
     setUserStatus(userId, status, banReason = '') {
@@ -265,10 +273,12 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
       if (status === 'banned') {
         stmts.deleteSessionsByUser.run(userId);
       }
+      notifyMutate();
       return stmts.getUserById.get(userId);
     },
     setUserPassword(userId, newPassword) {
       stmts.updateUserPassword.run(hashPassword(newPassword), userId);
+      notifyMutate();
       return stmts.getUserById.get(userId);
     },
     applyUserMatchDelta(userId, { chipsDelta = 0, roundsDelta = 0, winsDelta = 0, scoreDelta = 0, gamesDelta = 0 }) {
@@ -280,10 +290,12 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
         Math.trunc(gamesDelta),
         userId
       );
+      notifyMutate();
       return stmts.getUserById.get(userId);
     },
     deleteUser(userId) {
       const res = stmts.deleteUser.run(userId);
+      if (res.changes > 0) notifyMutate();
       return res.changes > 0;
     },
     listUsers({ q = '', filter = 'all', page = 1, limit = 20 } = {}) {
@@ -332,12 +344,14 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
 
     createSession(token, userId, createdAt, expiresAt) {
       stmts.createSession.run(token, userId, createdAt, expiresAt);
+      notifyMutate();
     },
     getSession(token) {
       return stmts.getSession.get(token) || null;
     },
     deleteSession(token) {
       stmts.deleteSession.run(token);
+      notifyMutate();
     },
 
     getAllSettings,
@@ -351,6 +365,7 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
         JSON.stringify(players),
         Date.now()
       );
+      notifyMutate();
       return Number(res.lastInsertRowid);
     },
     getMatchById(id) {
@@ -364,9 +379,11 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
     },
     updateMatchProgress(matchId, roundsCompleted, players) {
       stmts.updateMatchProgress.run(roundsCompleted, JSON.stringify(players), matchId);
+      notifyMutate();
     },
     finishMatch(matchId, status, roundsCompleted, players) {
       stmts.finishMatch.run(status, roundsCompleted, JSON.stringify(players), Date.now(), matchId);
+      notifyMutate();
     },
     addMatchRound({ matchId, roundNumber, dealerSeat, endReason, summary }) {
       const res = stmts.insertMatchRound.run(
@@ -377,6 +394,7 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
         JSON.stringify(summary),
         Date.now()
       );
+      notifyMutate();
       return Number(res.lastInsertRowid);
     },
     getMatchRounds(matchId) {
@@ -453,6 +471,7 @@ export function initDb(dbPath = path.resolve('data/majiang.db'), options = {}) {
         JSON.stringify(details),
         Date.now()
       );
+      notifyMutate();
       return Number(res.lastInsertRowid);
     },
     listAuditLogs({ page = 1, limit = 30 } = {}) {
